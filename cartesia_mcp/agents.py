@@ -52,9 +52,9 @@ from cartesia_mcp.utils import (
         List LLMs available for Managed Agents from GET /v1/agents/models.
 
         Use these `id` values for an agent's `model.id` (and explicit fallback
-        model ids). Do not invent model ids, and do not use ids from
-        `list_models` (`sonic-*`, `ink-*`). Those are speech models. Returns
-        the full catalog (pagination is followed server-side).
+        model ids). Do not invent model ids, and only use ids from this list:
+        ids from other Cartesia model lists are for other products and won't
+        work here. Returns the full catalog (pagination is followed server-side).
         """)
 def list_agent_models() -> dict[str, typing.Any]:
     return extra_api.list_agent_models(

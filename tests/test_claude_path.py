@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -63,6 +64,19 @@ def test_claude_path_lists_exactly_claude_tools(mode: str) -> None:
     assert claude == CLAUDE_TOOLS
     assert NEVER_ON_CLAUDE <= full
     assert NEVER_ON_CLAUDE.isdisjoint(claude)
+
+
+def test_claude_path_text_names_only_its_own_tools() -> None:
+    async def surface() -> tuple[set[str], str]:
+        full = await _tool_names("/mcp", "auto")
+        async with _connect("/mcp-claude", "auto") as client:
+            tools = (await client.list_tools()).tools
+            text = json.dumps([tool.model_dump(mode="json") for tool in tools])
+            return full, text + (client.instructions or "")
+
+    full, text = asyncio.run(surface())
+    named = {name for name in full - CLAUDE_TOOLS if re.search(rf"\b{name}\b", text)}
+    assert not named, f"/mcp-claude descriptions name tools it hides: {sorted(named)}"
 
 
 @pytest.mark.parametrize("mode", MODES)
