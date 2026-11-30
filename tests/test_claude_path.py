@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 import httpx2
 import pytest
 from mcp.client import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.server.apps import EXTENSION_ID as APPS_EXTENSION_ID
+from mcp_types import INVALID_PARAMS
 from starlette.testclient import TestClient
 
 from cartesia_mcp import server
@@ -73,6 +76,55 @@ def test_claude_path_rejects_speech_tool_calls(mode: str) -> None:
         return result.content[0].text  # type: ignore[union-attr]
 
     assert asyncio.run(call()) == "Unknown tool: text_to_speech"
+
+
+async def _raw_tool_call(path: str, params: dict[str, Any]) -> dict[str, Any]:
+    """tools/call with raw params; the SDK client never sends a malformed name."""
+    app = server.mcp.streamable_http_app(host="0.0.0.0")
+    app.router.routes.extend(claude_path_routes(server.mcp))
+    headers = {"accept": "application/json, text/event-stream"}
+    transport = httpx2.ASGITransport(app=app)
+    async with server.mcp.session_manager.run(), httpx2.AsyncClient(
+        transport=transport, base_url="http://test"
+    ) as http:
+        init = await http.post(
+            path,
+            headers=headers,
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-06-18",
+                    "capabilities": {},
+                    "clientInfo": {"name": "test", "version": "1"},
+                },
+            },
+        )
+        headers = {
+            **headers,
+            "mcp-session-id": init.headers["mcp-session-id"],
+            "mcp-protocol-version": "2025-06-18",
+        }
+        await http.post(
+            path, headers=headers, json={"jsonrpc": "2.0", "method": "notifications/initialized"}
+        )
+        response = await http.post(
+            path,
+            headers=headers,
+            json={"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": params},
+        )
+    if response.headers["content-type"].startswith("text/event-stream"):
+        data = [line[5:] for line in response.text.splitlines() if line.startswith("data:")]
+        return json.loads(data[-1])
+    return response.json()
+
+
+@pytest.mark.parametrize("path", ["/mcp", "/mcp-claude"])
+def test_non_string_tool_name_is_invalid_params(path: str) -> None:
+    params = {"name": ["text_to_speech"], "arguments": {}}
+    body = asyncio.run(_raw_tool_call(path, params))
+    assert body["error"]["code"] == INVALID_PARAMS
 
 
 @pytest.mark.parametrize("mode", MODES)

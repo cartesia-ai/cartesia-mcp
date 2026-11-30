@@ -35,11 +35,12 @@ async def claude_path_middleware(
 ) -> HandlerResult:
     if not _on_claude_path(ctx):
         return await call_next(ctx)
-    params = ctx.params or {}
-    if ctx.method == "tools/call" and params.get("name") not in CLAUDE_TOOLS:
+    name = (ctx.params or {}).get("name")
+    # Runs before params validation; a non-string name is left for the SDK to reject.
+    if ctx.method == "tools/call" and isinstance(name, str) and name not in CLAUDE_TOOLS:
         # Same result /mcp returns for a tool it doesn't have.
         return CallToolResult(
-            content=[TextContent(type="text", text=f"Unknown tool: {params.get('name')}")],
+            content=[TextContent(type="text", text=f"Unknown tool: {name}")],
             is_error=True,
         )
     if ctx.method in _HIDDEN_READS:
