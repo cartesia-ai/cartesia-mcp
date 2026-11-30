@@ -5,8 +5,14 @@ from __future__ import annotations
 import hmac
 from typing import Any
 
+from mcp.server.auth.middleware.bearer_auth import RequireAuthMiddleware
+from mcp.server.auth.routes import (
+    build_resource_metadata_url,
+    create_protected_resource_routes,
+)
 from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions
 from mcp.server.mcpserver import MCPServer
+from mcp.server.streamable_http_manager import StreamableHTTPASGIApp
 from pydantic import AnyHttpUrl
 from starlette.requests import Request
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse, Response
@@ -18,6 +24,7 @@ from cartesia_mcp.branding import (
     ICON_SVG_FILE,
     SERVER_DESCRIPTION,
 )
+from cartesia_mcp.claude_path import CLAUDE_MCP_PATH
 from cartesia_mcp.config import env_or_none
 from cartesia_mcp.mcp_session_guard import (
     MCP_MAX_CONCURRENT_SESSIONS,
@@ -354,6 +361,29 @@ def attach_hosted_routes(mcp: MCPServer) -> None:
     )
 
 
+def claude_path_routes(mcp: MCPServer) -> list[Route]:
+    """/mcp-claude on the same session manager, plus its own OAuth resource metadata."""
+    handler = StreamableHTTPASGIApp(mcp.session_manager)
+    auth = mcp.settings.auth
+    if auth is None:
+        return [Route(CLAUDE_MCP_PATH, endpoint=handler)]
+    resource = AnyHttpUrl(f"{server_public_url()}{CLAUDE_MCP_PATH}")
+    scopes = auth.required_scopes or []
+    return [
+        Route(
+            CLAUDE_MCP_PATH,
+            endpoint=RequireAuthMiddleware(
+                handler, scopes, build_resource_metadata_url(resource)
+            ),
+        ),
+        *create_protected_resource_routes(
+            resource_url=resource,
+            authorization_servers=[auth.issuer_url],
+            scopes_supported=scopes,
+        ),
+    ]
+
+
 def run_hosted(mcp: MCPServer) -> None:
     if hosted_enabled():
         configure_hosted_oauth_store()
@@ -370,6 +400,7 @@ def run_hosted(mcp: MCPServer) -> None:
     from cartesia_mcp.register_rate_limit import RegisterRateLimitMiddleware
 
     app = mcp.streamable_http_app(**hosted_streamable_http_kwargs())
+    app.router.routes.extend(claude_path_routes(mcp))
     configure_hosted_session_manager(mcp.session_manager)
     app.add_middleware(
         McpSessionCapMiddleware,
