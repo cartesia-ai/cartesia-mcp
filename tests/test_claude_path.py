@@ -15,31 +15,12 @@ from starlette.testclient import TestClient
 
 from cartesia_mcp import server
 from cartesia_mcp.branding import CLAUDE_SERVER_INSTRUCTIONS, SERVER_INSTRUCTIONS
+from cartesia_mcp.claude_tools import CLAUDE_TOOLS
 from cartesia_mcp.hosted import claude_path_routes, hosted_server_kwargs
 from cartesia_mcp.mcpserver import CartesiaMCP
 
-# Tools in server.py that /mcp-claude must not serve.
-SPEECH_TOOLS = frozenset(
-    {
-        "text_to_speech",
-        "speech_to_text",
-        "clone_voice",
-        "localize_voice",
-        "update_voice",
-        "delete_voice",
-        "add_voice_accents",
-        "delete_voice_accent",
-        "list_accents",
-        "list_models",
-        "download_file",
-        "get_credit_usage",
-        "list_pronunciation_dicts",
-        "create_pronunciation_dict",
-        "get_pronunciation_dict",
-        "update_pronunciation_dict",
-        "delete_pronunciation_dict",
-    }
-)
+# Audio generation, which the Claude directory bars.
+NEVER_ON_CLAUDE = frozenset({"text_to_speech", "speech_to_text", "clone_voice", "localize_voice"})
 # "auto" connects with server/discover (2026-07-28); "legacy" with the initialize handshake.
 MODES = ["legacy", "auto"]
 
@@ -71,13 +52,14 @@ async def _tool_names(path: str, mode: str) -> set[str]:
 
 
 @pytest.mark.parametrize("mode", MODES)
-def test_claude_path_drops_only_speech_tools(mode: str) -> None:
+def test_claude_path_lists_exactly_claude_tools(mode: str) -> None:
     full = asyncio.run(_tool_names("/mcp", mode))
     claude = asyncio.run(_tool_names("/mcp-claude", mode))
 
-    assert SPEECH_TOOLS <= full, f"stale SPEECH_TOOLS: {sorted(SPEECH_TOOLS - full)}"
-    assert claude == full - SPEECH_TOOLS
-    assert {"list_voices", "get_voice", "create_agent"} <= claude
+    assert CLAUDE_TOOLS <= full, f"not registered: {sorted(CLAUDE_TOOLS - full)}"
+    assert claude == CLAUDE_TOOLS
+    assert NEVER_ON_CLAUDE <= full
+    assert NEVER_ON_CLAUDE.isdisjoint(claude)
 
 
 @pytest.mark.parametrize("mode", MODES)
