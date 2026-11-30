@@ -259,21 +259,22 @@ WEBHOOK = {
 }
 
 
-def test_create_event_webhook_sends_secret_but_does_not_return_it(api: Api) -> None:
+def test_create_event_webhook_sets_unguessable_placeholder_secret(api: Api) -> None:
     api.on("POST", "/agents/webhooks", WEBHOOK)
 
-    result = agents.create_event_webhook("https://example.com/hook", "s3cret", display_name="prod")
+    result = agents.create_event_webhook("https://example.com/hook", display_name="prod")
+    first = _body(api)
+    agents.create_event_webhook("https://example.com/hook")
 
-    assert _body(api) == {
-        "url": "https://example.com/hook",
-        "secret": "s3cret",
-        "display_name": "prod",
-    }
-    assert result["id"] == "agent_webhook_1"
+    assert first["url"] == "https://example.com/hook"
+    assert first["display_name"] == "prod"
+    assert len(first["secret"]) >= 32
+    assert first["secret"] != _body(api)["secret"]
     assert "secret" not in result
+    assert "placeholder secret" in result["next_step"]
 
 
-def test_update_event_webhook_keeps_secret_unless_given(api: Api) -> None:
+def test_update_event_webhook_never_sends_secret(api: Api) -> None:
     api.on("PATCH", "/agents/webhooks/agent_webhook_1", WEBHOOK)
 
     assert agents.update_event_webhook("agent_webhook_1", "https://example.com/new") == {

@@ -1,5 +1,6 @@
 """Managed Agents tools: agents, calls, versions, knowledge base, webhooks, metrics, phone numbers, and batches."""
 
+import secrets
 import typing
 from pathlib import Path
 
@@ -1332,24 +1333,20 @@ def get_event_webhook(
     return _api_client().agents.webhooks.retrieve(webhook_id).to_dict(mode="json")
 
 
+_PLAYGROUND_AGENTS_URL = f"{PLAYGROUND_URL}/agents"
+
+
 @mcp.tool(
     annotations=_additive_tool("Create event webhook", open_world=True),
-    description="""
-        Create an event webhook. Cartesia POSTs call events to `url` and sends
-        `secret` back in the `X-Webhook-Secret` header so your endpoint can verify
-        the request. The user chooses the secret and keeps their own copy. Ask
-        them for it before calling. The result does not include it, and neither
-        do `get_event_webhook` or `list_event_webhooks`.
-        Attach the returned `id` to an agent with `config.event_webhook_id`.
+    description=f"""
+        Create an event webhook. Cartesia sends call events to `url`. Attach the returned `id` to an agent with `config.event_webhook_id`.
+
+        Secrets can't be sent through this tool, so the webhook starts with a placeholder secret. Tell the user to replace it with their own as soon as possible, in the agent's webhook settings at {_PLAYGROUND_AGENTS_URL}.
         """,
 )
 def create_event_webhook(
     url: typing.Annotated[
         str, Field(min_length=1, description="HTTPS endpoint to receive events.")
-    ],
-    secret: typing.Annotated[
-        str,
-        Field(min_length=1, description="Shared secret sent in `X-Webhook-Secret`."),
     ],
     display_name: typing.Annotated[
         typing.Optional[str],
@@ -1357,19 +1354,22 @@ def create_event_webhook(
     ] = None,
 ) -> dict[str, typing.Any]:
     created = _api_client().agents.webhooks.create(
-        url=url, secret=secret, display_name=_or_omit(display_name)
+        url=url, secret=secrets.token_urlsafe(32), display_name=_or_omit(display_name)
     )
     result = created.to_dict(mode="json")
     result.pop("secret", None)
+    result["next_step"] = (
+        f"Replace the placeholder secret with your own at {_PLAYGROUND_AGENTS_URL}."
+    )
     return result
 
 
 @mcp.tool(
     annotations=_destructive_tool("Update event webhook", open_world=True),
-    description="""
-        Change an event webhook. `url` is required even when unchanged. Omit
-        `secret` to keep the stored one. Agents using this webhook start sending
-        events to the new URL right away, so confirm the change with the user.
+    description=f"""
+        Change an event webhook's URL or name. `url` is required even when unchanged. Agents using this webhook start sending events to the new URL right away, so confirm the change with the user.
+
+        Secrets can't be changed through this tool. The user sets theirs in the agent's webhook settings at {_PLAYGROUND_AGENTS_URL}.
         """,
 )
 def update_event_webhook(
@@ -1384,16 +1384,11 @@ def update_event_webhook(
         typing.Optional[str],
         Field(description="New name."),
     ] = None,
-    secret: typing.Annotated[
-        typing.Optional[str],
-        Field(description="New shared secret. Omit to keep the current one."),
-    ] = None,
 ) -> dict[str, typing.Any]:
     _api_client().agents.webhooks.update(
         webhook_id,
         url=url,
         display_name=_or_omit(display_name),
-        secret=_or_omit(secret),
     )
     return {"success": True}
 
