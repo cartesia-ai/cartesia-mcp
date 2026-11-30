@@ -60,6 +60,11 @@ _HTTPS_REDIRECT_EXACT = frozenset(
         ("oauth.n8n.cloud", "/oauth2/callback"),
         ("replit.com", "/connectors/oauth/callback"),
         ("identity.snowflake.com", "/oauth2/callback"),
+        # Cloudflare MCP server portals (all accounts share this callback host).
+        (
+            "oauth-callbacks.cloudflareaccess.com",
+            "/cdn-cgi/access/outbound-oauth-callback",
+        ),
     }
 )
 _HTTPS_REDIRECT_PREFIXES = (
