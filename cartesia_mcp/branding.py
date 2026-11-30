@@ -49,10 +49,8 @@ Cartesia speech (text to speech, speech to text, voices) and Managed Agents \
 {_AGENTS_GUIDE}"""
 
 CLAUDE_SERVER_INSTRUCTIONS = f"""\
-Cartesia Managed Agents (hosted voice agents). This connector doesn't include \
-text to speech, speech to text, voice cloning or pronunciation dictionaries. If \
-the user asks for one of those, tell them to add the full Cartesia server as a \
-custom connector at `{PRODUCTION_MCP_ORIGIN}/mcp`. Setup steps: {DOCS_URL}
+Cartesia Managed Agents (hosted voice agents). For Cartesia's other APIs, see \
+{DOCS_URL}
 
 {_AGENTS_GUIDE}"""
 

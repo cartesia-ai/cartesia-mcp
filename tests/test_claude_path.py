@@ -10,6 +10,7 @@ import httpx2
 import pytest
 from mcp.client import Client
 from mcp.client.streamable_http import streamable_http_client
+from mcp.server.apps import EXTENSION_ID as APPS_EXTENSION_ID
 from starlette.testclient import TestClient
 
 from cartesia_mcp import server
@@ -94,19 +95,22 @@ def test_claude_path_rejects_speech_tool_calls(mode: str) -> None:
 
 @pytest.mark.parametrize("mode", MODES)
 def test_claude_path_instructions_prompts_and_resources(mode: str) -> None:
-    async def surface(path: str) -> tuple[str | None, int, int]:
+    async def surface(path: str) -> tuple[str | None, int, int, bool]:
         async with _connect(path, mode) as client:
             prompts = (await client.list_prompts()).prompts
             resources = (await client.list_resources()).resources
-            return client.instructions, len(prompts), len(resources)
+            apps = APPS_EXTENSION_ID in (client.server_capabilities.extensions or {})
+            return client.instructions, len(prompts), len(resources), apps
 
-    instructions, prompts, resources = asyncio.run(surface("/mcp-claude"))
+    instructions, prompts, resources, apps = asyncio.run(surface("/mcp-claude"))
     assert instructions == CLAUDE_SERVER_INSTRUCTIONS
-    assert (prompts, resources) == (0, 0)
+    assert (prompts, resources, apps) == (0, 0, False)
 
-    instructions, prompts, resources = asyncio.run(surface("/mcp"))
+    instructions, prompts, resources, apps = asyncio.run(surface("/mcp"))
     assert instructions == SERVER_INSTRUCTIONS
     assert prompts > 0 and resources > 0
+    # Only server/discover advertises extensions; the legacy handshake leaves them out.
+    assert apps == (mode == "auto")
 
 
 def test_claude_path_has_its_own_oauth_metadata(monkeypatch) -> None:

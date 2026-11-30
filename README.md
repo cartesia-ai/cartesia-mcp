@@ -311,7 +311,7 @@ MCP_OAUTH_EXTRA_HTTPS_REDIRECTS=partner.example|/mcp/oauth/callback
 
 ### Claude directory path (`/mcp-claude`)
 
-The hosted server also answers on `/mcp-claude`, the URL listed in the Claude Connectors Directory. The directory bars AI audio generation, so requests on that path only see the Managed Agents tools plus `list_voices` and `get_voice`. The other tools, every prompt and every resource are hidden there, and calling a hidden tool returns `Unknown tool`. Its instructions point users who need speech tools to `/mcp`.
+The hosted server also answers on `/mcp-claude`, the URL listed in the Claude Connectors Directory. The directory bars AI audio generation, so requests on that path only see the Managed Agents tools plus `list_voices` and `get_voice`. The other tools, every prompt and every resource are hidden there, the TTS player's Apps extension isn't advertised, and calling a hidden tool returns `Unknown tool`. Its instructions point users to the [MCP docs](https://docs.cartesia.ai/tools/ai/mcp) for Cartesia's other APIs.
 
 Both paths run on one deployment and share sign-in and sessions. `/mcp-claude` has its own OAuth resource metadata at `/.well-known/oauth-protected-resource/mcp-claude`. A tool added to `cartesia_mcp/agents.py` is served on `/mcp-claude` automatically.
 

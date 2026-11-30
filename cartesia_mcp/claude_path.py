@@ -6,6 +6,7 @@ from __future__ import annotations
 import functools
 from typing import Any
 
+from mcp.server.apps import EXTENSION_ID as APPS_EXTENSION_ID
 from mcp.server.context import CallNext, HandlerResult, ServerRequestContext
 from mcp.shared.exceptions import MCPError
 from mcp.types import CallToolResult, TextContent
@@ -17,7 +18,7 @@ CLAUDE_MCP_PATH = "/mcp-claude"
 
 # Voice lookups let an agent pick its voice; speech generation and voice editing stay off.
 _SHARED_TOOLS = frozenset({"list_voices", "get_voice"})
-# Prompts and resources are all speech features (prompts, the TTS player), so none are served.
+# Prompts, resources and the Apps extension are all speech features (TTS prompts and player).
 _HIDDEN_LISTS = {
     "prompts/list": "prompts",
     "resources/list": "resources",
@@ -61,7 +62,17 @@ async def claude_path_middleware(
     if not isinstance(result, dict):
         return result
     if ctx.method in ("initialize", "server/discover"):
-        return {**result, "instructions": CLAUDE_SERVER_INSTRUCTIONS}
+        capabilities = result.get("capabilities", {})
+        extensions = {
+            key: value
+            for key, value in capabilities.get("extensions", {}).items()
+            if key != APPS_EXTENSION_ID
+        }
+        return {
+            **result,
+            "instructions": CLAUDE_SERVER_INSTRUCTIONS,
+            "capabilities": {**capabilities, "extensions": extensions},
+        }
     if ctx.method == "tools/list":
         allowed = claude_tool_names()
         return {**result, "tools": [t for t in result["tools"] if t["name"] in allowed]}
