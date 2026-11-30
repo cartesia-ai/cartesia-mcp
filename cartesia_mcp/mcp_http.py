@@ -11,6 +11,7 @@ from mcp.shared.inbound import MCP_PROTOCOL_VERSION_HEADER
 from mcp_types.version import HANDSHAKE_PROTOCOL_VERSIONS
 from starlette.requests import Request
 
+from cartesia_mcp.claude_path import CLAUDE_MCP_PATH
 from cartesia_mcp.register_rate_limit import client_ip
 
 _MAX_RPC_METHOD_LEN = 64
@@ -21,7 +22,7 @@ _CLIENT_INFO_SAFE = re.compile(r"[\x00-\x1f\x7f]")
 
 
 def is_mcp_path(path: str) -> bool:
-    return path.rstrip("/") == "/mcp"
+    return path.rstrip("/") in ("/mcp", CLAUDE_MCP_PATH)
 
 
 def opens_legacy_mcp_session(request: Request) -> bool:

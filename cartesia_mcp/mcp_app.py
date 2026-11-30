@@ -15,6 +15,7 @@ from cartesia_mcp.branding import (
     WEBSITE_URL,
     server_icons,
 )
+from cartesia_mcp.claude_path import claude_path_middleware
 from cartesia_mcp.clients import client, require_admin_client
 from cartesia_mcp.config import env_or_none, validate_api_keys
 from cartesia_mcp.credentials import (
@@ -61,6 +62,7 @@ mcp = CartesiaMCP(
     icons=server_icons(origin=server_public_url() if _is_hosted else None),
     version=__version__,
     extensions=[create_tts_player_apps()],
+    middleware=[claude_path_middleware],
     **(hosted_server_kwargs() if _is_hosted else {}),
 )
 

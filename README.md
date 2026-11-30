@@ -309,6 +309,12 @@ MCP_OAUTH_EXTRA_HTTPS_REDIRECTS=partner.example|/mcp/oauth/callback
 
 **Unlisted / custom clients:** use a [Cartesia API key](https://play.cartesia.ai/keys) with `Authorization: Bearer <CARTESIA_API_KEY>` (local `uvx` / stdio or HTTP clients that support bearer auth). To request an official HTTPS callback allowlist entry, [open a GitHub issue](https://github.com/cartesia-ai/cartesia-mcp/issues/new).
 
+### Claude directory path (`/mcp-claude`)
+
+The hosted server also answers on `/mcp-claude`, the URL listed in the Claude Connectors Directory. The directory bars AI audio generation, so requests on that path only see the tools named in [`cartesia_mcp/claude_tools.py`](cartesia_mcp/claude_tools.py): the Managed Agents tools plus `list_voices` and `get_voice`. The other tools, every prompt and every resource are hidden there, the TTS player's Apps extension isn't advertised, and calling a hidden tool returns `Unknown tool`. Its instructions point users to the [MCP docs](https://docs.cartesia.ai/tools/ai/mcp) for Cartesia's other APIs.
+
+Both paths run on one deployment and share sign-in and sessions. `/mcp-claude` has its own OAuth resource metadata at `/.well-known/oauth-protected-resource/mcp-claude`. Every new tool is served on `/mcp`. To also serve it on `/mcp-claude`, add its name to `claude_tools.py`. Never add a tool that generates or clones speech.
+
 ### API version
 
 All tools send `Cartesia-Version` (default `2026-08-14`, the latest in [Cartesia docs](https://docs.cartesia.ai/use-the-api/api-conventions)). Override with `CARTESIA_VERSION` in `env` if you pin an older integration date.

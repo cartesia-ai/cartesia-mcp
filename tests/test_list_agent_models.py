@@ -67,7 +67,7 @@ def test_list_agent_models_tool(
     assert result["data"][0]["id"] == "claude-sonnet-5"
 
 
-def test_model_catalog_tools_name_the_other_catalog(monkeypatch) -> None:
+def test_model_catalog_tools_keep_their_ids_apart(monkeypatch) -> None:
     monkeypatch.setattr(
         "cartesia_mcp.tool_visibility.resolve_admin_api_credential",
         lambda: "sk_car_admin_test.key",
@@ -79,5 +79,5 @@ def test_model_catalog_tools_name_the_other_catalog(monkeypatch) -> None:
 
     assert "list_agent_models" in speech
     assert "text_to_speech" in speech
-    assert "list_models" in agent_text
-    assert "sonic-*" in agent_text
+    # /mcp-claude serves list_agent_models without list_models, so it doesn't name it.
+    assert "only use ids from this list" in agent_text
