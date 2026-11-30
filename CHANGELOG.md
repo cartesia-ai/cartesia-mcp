@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.4.1...cartesia-mcp-v1.5.0) (2026-11-30)
+
+
+### Features
+
+* serve the claude directory toolset on /mcp-claude ([#181](https://github.com/cartesia-ai/cartesia-mcp/issues/181)) ([9a001d3](https://github.com/cartesia-ai/cartesia-mcp/commit/9a001d379ccde75f1bdc8b1539510fc4474e0967))
+
 ## [1.4.1](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.4.0...cartesia-mcp-v1.4.1) (2026-11-30)
 
 
