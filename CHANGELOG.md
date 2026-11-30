@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.1](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.4.0...cartesia-mcp-v1.4.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* keep event webhook secrets out of tool inputs ([#180](https://github.com/cartesia-ai/cartesia-mcp/issues/180)) ([4a34bec](https://github.com/cartesia-ai/cartesia-mcp/commit/4a34becf24462a7adbb1faf76c5ef775dfdc832d))
+
 ## [1.4.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.3.0...cartesia-mcp-v1.4.0) (2026-11-30)
 
 
