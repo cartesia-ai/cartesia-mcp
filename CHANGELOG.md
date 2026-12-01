@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.5.0...cartesia-mcp-v1.6.0) (2026-12-01)
+
+
+### Features
+
+* encrypt stored MCP credentials at rest ([#185](https://github.com/cartesia-ai/cartesia-mcp/issues/185)) ([54ecffc](https://github.com/cartesia-ai/cartesia-mcp/commit/54ecffcb12b47585a19f077d4fb83f94f8285d67))
+
 ## [1.5.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.4.1...cartesia-mcp-v1.5.0) (2026-11-30)
 
 
