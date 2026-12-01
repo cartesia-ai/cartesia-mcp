@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.8.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.7.2...cartesia-mcp-v1.8.0) (2026-12-01)
+
+
+### Features
+
+* check the Cloudflare origin secret on MCP and OAuth routes ([#194](https://github.com/cartesia-ai/cartesia-mcp/issues/194)) ([d477b8b](https://github.com/cartesia-ai/cartesia-mcp/commit/d477b8bcf80061b998957344d62cdeeeda4436d9))
+
 ## [1.7.2](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.7.1...cartesia-mcp-v1.7.2) (2026-12-01)
 
 
