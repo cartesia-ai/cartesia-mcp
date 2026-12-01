@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.6.0...cartesia-mcp-v1.7.0) (2026-12-01)
+
+
+### Features
+
+* log origin secret and CDN presence on MCP requests ([#188](https://github.com/cartesia-ai/cartesia-mcp/issues/188)) ([a262224](https://github.com/cartesia-ai/cartesia-mcp/commit/a262224575c78fbe4fdf2b3fba0c8136f87db898))
+
 ## [1.6.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.5.0...cartesia-mcp-v1.6.0) (2026-12-01)
 
 
