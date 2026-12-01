@@ -1,10 +1,14 @@
 """Tests for OAuth store authorization code exchange and refresh."""
 
+import json
+
 import pytest
+from cryptography.fernet import Fernet
 from mcp.server.auth.provider import AuthorizationParams
 from mcp.shared.auth import OAuthClientInformationFull
 from pydantic import AnyUrl
 
+from cartesia_mcp.credential_cipher import CredentialCipher
 from cartesia_mcp.oauth_provider import CartesiaOAuthProvider
 from cartesia_mcp.oauth_store import (
     ACCESS_TOKEN_TTL_SECONDS,
@@ -360,7 +364,23 @@ def test_refresh_token_is_single_use():
 def test_configure_hosted_requires_redis_url():
     _reset_store()
     with pytest.raises(RuntimeError, match="REDIS_URL is required"):
-        configure_oauth_store_from_env(hosted=True, redis_url=None)
+        configure_oauth_store_from_env(
+            hosted=True,
+            redis_url=None,
+            encryption_keys=Fernet.generate_key().decode(),
+        )
+
+
+def test_configure_hosted_requires_encryption_keys():
+    _reset_store()
+    with pytest.raises(
+        RuntimeError, match="MCP_CREDENTIAL_ENCRYPTION_KEYS is required"
+    ):
+        configure_oauth_store_from_env(
+            hosted=True,
+            redis_url="redis://localhost:6379/0",
+            encryption_keys=" , ",
+        )
 
 
 def test_register_client_sets_ttl_and_get_refreshes():
@@ -385,36 +405,54 @@ def test_register_client_sets_ttl_and_get_refreshes():
     assert refreshed_expires_at > __import__("time").time() + CLIENT_TTL_SECONDS - 5
 
 
-def test_redis_backend_json_roundtrip(monkeypatch):
-    """RedisBackend must survive JSON encode/decode of OAuth payloads."""
-    from cartesia_mcp.oauth_store import OAuthStore, RedisBackend
+class _FakeRedis:
+    def __init__(self) -> None:
+        self.data: dict[str, str] = {}
+        self.ttls: dict[str, int] = {}
 
-    class _FakeRedis:
-        def __init__(self) -> None:
-            self._data: dict[str, str] = {}
+    def ping(self) -> bool:
+        return True
 
-        def ping(self) -> bool:
-            return True
+    def get(self, key: str) -> str | None:
+        return self.data.get(key)
 
-        def get(self, key: str) -> str | None:
-            return self._data.get(key)
+    def getdel(self, key: str) -> str | None:
+        self.ttls.pop(key, None)
+        return self.data.pop(key, None)
 
-        def getdel(self, key: str) -> str | None:
-            return self._data.pop(key, None)
+    def set(
+        self,
+        key: str,
+        value: str,
+        *,
+        xx: bool = False,
+        keepttl: bool = False,
+    ) -> bool | None:
+        if xx and key not in self.data:
+            return None
+        self.data[key] = value
+        if not keepttl:
+            self.ttls.pop(key, None)
+        return True
 
-        def set(self, key: str, value: str) -> None:
-            self._data[key] = value
+    def setex(self, key: str, ttl: int, value: str) -> None:
+        self.data[key] = value
+        self.ttls[key] = ttl
 
-        def setex(self, key: str, ttl: int, value: str) -> None:
-            self._data[key] = value
+    def expire(self, key: str, ttl: int) -> bool:
+        return key in self.data
 
-        def expire(self, key: str, ttl: int) -> bool:
-            return key in self._data
+    def delete(self, key: str) -> None:
+        self.data.pop(key, None)
+        self.ttls.pop(key, None)
 
-        def delete(self, key: str) -> None:
-            self._data.pop(key, None)
+    def scan_iter(self, match: str):
+        prefix = match.removesuffix("*")
+        return [key for key in list(self.data) if key.startswith(prefix)]
 
-    fake = _FakeRedis()
+
+def _redis_backend(monkeypatch, fake: _FakeRedis, cipher: CredentialCipher):
+    from cartesia_mcp.oauth_store import RedisBackend
 
     class _FakeRedisModule:
         @staticmethod
@@ -422,8 +460,16 @@ def test_redis_backend_json_roundtrip(monkeypatch):
             return fake
 
     monkeypatch.setitem(__import__("sys").modules, "redis", _FakeRedisModule)
+    return RedisBackend("redis://localhost:6379/0", cipher)
 
-    store = OAuthStore(RedisBackend("redis://localhost:6379/0"))
+
+def test_redis_backend_json_roundtrip(monkeypatch):
+    """RedisBackend must survive JSON encode/decode of OAuth payloads."""
+    from cartesia_mcp.oauth_store import OAuthStore
+
+    fake = _FakeRedis()
+    cipher = CredentialCipher([Fernet.generate_key().decode()])
+    store = OAuthStore(_redis_backend(monkeypatch, fake, cipher))
     client = _client()
     store.register_client(client)
     loaded_client = store.get_client(client.client_id)
@@ -464,6 +510,54 @@ def test_redis_backend_json_roundtrip(monkeypatch):
 
     with pytest.raises(ValueError, match="Authorization code not found"):
         store.exchange_authorization_code(client, loaded_code)
+
+    stored = "".join(fake.data.values())
+    assert "sk_car_oauth_test_key" not in stored
+    assert "sk_car_admin_test.key" not in stored
+
+
+def test_redis_backend_encrypts_existing_plaintext_entries(monkeypatch):
+    fake = _FakeRedis()
+    key = "mcp:oauth:access:legacy"
+    fake.data[key] = json.dumps(
+        {
+            "token": "legacy",
+            "cartesia_credential": "sk_car_legacy_key",
+            "client_id": "test-client",
+            "scopes": ["mcp"],
+            "expires_at": 4102444800,
+        }
+    )
+    fake.ttls[key] = 3600
+    backend = _redis_backend(
+        monkeypatch, fake, CredentialCipher([Fernet.generate_key().decode()])
+    )
+
+    assert backend.encrypt_stored_credentials() == 1
+    assert backend.encrypt_stored_credentials() == 0
+
+    assert "sk_car_legacy_key" not in fake.data[key]
+    assert fake.ttls[key] == 3600
+    loaded = backend.get_json(key)
+    assert loaded is not None
+    assert loaded["cartesia_credential"] == "sk_car_legacy_key"
+
+
+def test_redis_backend_decrypts_with_rotated_keys_only(monkeypatch):
+    fake = _FakeRedis()
+    old_key = Fernet.generate_key().decode()
+    new_key = Fernet.generate_key().decode()
+    _redis_backend(monkeypatch, fake, CredentialCipher([old_key])).set_json(
+        "mcp:oauth:client-cred:x", {"cartesia_credential": "sk_car_rotating_key"}
+    )
+
+    rotated = _redis_backend(monkeypatch, fake, CredentialCipher([new_key, old_key]))
+    loaded = rotated.get_json("mcp:oauth:client-cred:x")
+    assert loaded is not None
+    assert loaded["cartesia_credential"] == "sk_car_rotating_key"
+
+    unrelated = _redis_backend(monkeypatch, fake, CredentialCipher([new_key]))
+    assert unrelated.get_json("mcp:oauth:client-cred:x") is None
 
 
 def test_revoke_token_removes_access_and_refresh():
