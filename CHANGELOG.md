@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.1](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.7.0...cartesia-mcp-v1.7.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* give listed tool params an explicit type when they were $ref-only ([#190](https://github.com/cartesia-ai/cartesia-mcp/issues/190)) ([e4b500d](https://github.com/cartesia-ai/cartesia-mcp/commit/e4b500d985c8147bc57891a8438c86f4cc147efa))
+
 ## [1.7.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.6.0...cartesia-mcp-v1.7.0) (2026-12-01)
 
 
