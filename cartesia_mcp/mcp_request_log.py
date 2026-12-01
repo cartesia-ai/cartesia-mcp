@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import hmac
 import json
 import logging
+import os
 from dataclasses import dataclass
 
 from mcp.server.streamable_http import MCP_SESSION_ID_HEADER
@@ -138,6 +140,19 @@ async def _json_body_and_response(response: Response) -> tuple[bytes | None, Res
     return data or None, _rebuild_response(response, data)
 
 
+ORIGIN_SECRET_HEADER = "x-origin-secret"
+
+
+def origin_secret_check(request: Request) -> str:
+    expected = os.environ.get("MCP_ORIGIN_SECRET", "")
+    if not expected:
+        return "unconfigured"
+    presented = request.headers.get(ORIGIN_SECRET_HEADER, "")
+    if not presented:
+        return "missing"
+    return "valid" if hmac.compare_digest(presented, expected) else "invalid"
+
+
 class McpRequestLogMiddleware(BaseHTTPMiddleware):
     def __init__(self, app: ASGIApp) -> None:
         super().__init__(app)
@@ -204,6 +219,8 @@ class McpRequestLogMiddleware(BaseHTTPMiddleware):
             "auth": identity.auth,
             "status": response.status_code,
             "sessions": bound_session_count(),
+            "via_cdn": "cf-ray" in request.headers,
+            "origin_secret": origin_secret_check(request),
         }
         if tool_name is not None:
             fields["tool"] = tool_name

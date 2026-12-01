@@ -341,3 +341,26 @@ def test_mcp_request_log_skips_health(caplog):
     with caplog.at_level(logging.INFO, logger="cartesia_mcp.mcp"):
         assert client.get("/health").status_code == 200
     assert not _mcp_request_payloads(caplog)
+
+
+def test_mcp_request_log_reports_origin_secret_and_cdn_without_value(
+    caplog, monkeypatch
+):
+    _reset_store()
+    monkeypatch.setenv("MCP_ORIGIN_SECRET", "origin-secret-test-value")
+    client = _client_app()
+    body = {"jsonrpc": "2.0", "method": "tools/list", "id": 1}
+    with caplog.at_level(logging.INFO, logger="cartesia_mcp.mcp"):
+        client.post(
+            "/mcp",
+            headers={
+                "x-origin-secret": "origin-secret-test-value",
+                "cf-ray": "abc-LHR",
+            },
+            json=body,
+        )
+        client.post("/mcp", json=body)
+    payloads = _mcp_request_payloads(caplog)
+    assert [p["origin_secret"] for p in payloads] == ["valid", "missing"]
+    assert [p["via_cdn"] for p in payloads] == [True, False]
+    assert not any("origin-secret-test-value" in r.getMessage() for r in caplog.records)
