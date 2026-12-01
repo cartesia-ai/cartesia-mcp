@@ -126,6 +126,7 @@ jobs:
           docker run -d --name mcp-ci -p 8000:8000 \
             --add-host=host.docker.internal:host-gateway \
             -e REDIS_URL=redis://host.docker.internal:6379/0 \
+            -e MCP_CREDENTIAL_ENCRYPTION_KEYS="$(openssl rand -base64 32 | tr '+/' '-_')" \
             cartesia-mcp:ci
           for i in $(seq 1 30); do
             if curl -sf http://localhost:8000/health; then
