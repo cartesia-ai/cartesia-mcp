@@ -58,6 +58,44 @@ def compact_output_schema(schema: Any, *, keep_enums: bool = False) -> Any:
     return out
 
 
+def inline_top_level_property_refs(schema: Any) -> Any:
+    """Copy `$defs` targets onto top-level properties that are `$ref`-only.
+
+    Directory scanners require each tool parameter to declare `type`. A property
+    that is only `{"$ref": "#/$defs/..."}` fails that check even when the def has
+    `type`. Nested refs inside `$defs` stay as refs.
+    """
+    if not isinstance(schema, dict):
+        return schema
+    defs = schema.get("$defs")
+    props = schema.get("properties")
+    if not isinstance(defs, dict) or not isinstance(props, dict):
+        return schema
+    out_props: dict[str, Any] = {}
+    changed = False
+    for name, prop in props.items():
+        if (
+            isinstance(prop, dict)
+            and "type" not in prop
+            and isinstance(prop.get("$ref"), str)
+            and prop["$ref"].startswith("#/$defs/")
+        ):
+            def_name = prop["$ref"].removeprefix("#/$defs/")
+            target = defs.get(def_name)
+            if isinstance(target, dict) and "type" in target:
+                inlined = {**target}
+                for key, value in prop.items():
+                    if key != "$ref":
+                        inlined[key] = value
+                out_props[name] = inlined
+                changed = True
+                continue
+        out_props[name] = prop
+    if not changed:
+        return schema
+    return {**schema, "properties": out_props}
+
+
 class CartesiaMCP(MCPServer):
     def add_tool(
         self,
@@ -87,7 +125,9 @@ class CartesiaMCP(MCPServer):
         return [
             tool.model_copy(
                 update={
-                    "input_schema": compact_output_schema(tool.input_schema, keep_enums=True),
+                    "input_schema": inline_top_level_property_refs(
+                        compact_output_schema(tool.input_schema, keep_enums=True)
+                    ),
                     "output_schema": compact_output_schema(tool.output_schema),
                 }
             )

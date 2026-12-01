@@ -38,7 +38,10 @@ def test_compact_drops_titles_and_string_enums() -> None:
         "properties": {
             "title": {"type": "string"},
             "language": {"type": "string"},
-            "gender": {"anyOf": [{"type": "string"}, {"type": "null"}], "default": None},
+            "gender": {
+                "anyOf": [{"type": "string"}, {"type": "null"}],
+                "default": None,
+            },
         },
         "required": ["title", "language"],
     }
@@ -92,3 +95,11 @@ def test_listed_input_schemas_drop_titles_but_keep_enums() -> None:
     assert titles(tools["update_agent"].input_schema) == []
     detail = tools["get_agent_call"].input_schema["properties"]["detail"]
     assert detail["enum"] == ["condensed", "full"]
+
+
+def test_listed_input_params_declare_type() -> None:
+    """Directory scanners reject top-level `$ref`-only parameters without `type`."""
+    tools = {tool.name: tool for tool in asyncio.run(server.mcp.list_tools())}
+    provider = tools["update_phone_provider"].input_schema["properties"]["provider"]
+    assert provider["type"] == "object"
+    assert "$ref" not in provider
