@@ -8,6 +8,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp
 
 from cartesia_mcp.oauth_store import oauth_store
+from cartesia_mcp.origin_secret import origin_secret_ok
 
 REGISTER_RATE_LIMIT = 30
 REGISTER_RATE_WINDOW_SECONDS = 60 * 60
@@ -24,13 +25,21 @@ def client_ip(request: Request) -> str:
     return "unknown"
 
 
+def register_client_ip(request: Request) -> str:
+    if origin_secret_ok(request):
+        cloudflare_ip = request.headers.get("cf-connecting-ip")
+        if cloudflare_ip and cloudflare_ip.strip():
+            return cloudflare_ip.strip()
+    return client_ip(request)
+
+
 class RegisterRateLimitMiddleware(BaseHTTPMiddleware):
     def __init__(self, app: ASGIApp) -> None:
         super().__init__(app)
 
     async def dispatch(self, request: Request, call_next) -> Response:
         if request.method == "POST" and request.url.path.rstrip("/") == "/register":
-            ip = client_ip(request)
+            ip = register_client_ip(request)
             count = oauth_store.increment_register_attempts(
                 ip,
                 window_seconds=REGISTER_RATE_WINDOW_SECONDS,

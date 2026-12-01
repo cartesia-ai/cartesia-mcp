@@ -208,8 +208,8 @@ async def oauth_internal_complete(request: Request) -> Response:
     completing_owner_id = body.get("completing_owner_id")
     completing_user_id = body.get("completing_user_id")
     cartesia_admin_credential = body.get("cartesia_admin_credential")
-    has_new_credential = (
-        isinstance(cartesia_credential, str) and bool(cartesia_credential)
+    has_new_credential = isinstance(cartesia_credential, str) and bool(
+        cartesia_credential
     )
     missing_ids = (
         not isinstance(session_id, str)
@@ -398,6 +398,7 @@ def run_hosted(mcp: MCPServer) -> None:
         McpSessionCapMiddleware,
         configure_hosted_session_manager,
     )
+    from cartesia_mcp.origin_secret import OriginSecretMiddleware
     from cartesia_mcp.register_rate_limit import RegisterRateLimitMiddleware
 
     app = mcp.streamable_http_app(**hosted_streamable_http_kwargs())
@@ -410,6 +411,7 @@ def run_hosted(mcp: MCPServer) -> None:
     app.add_middleware(McpRateLimitMiddleware)
     app.add_middleware(McpRequestLogMiddleware)
     app.add_middleware(RegisterRateLimitMiddleware)
+    app.add_middleware(OriginSecretMiddleware)
     uvicorn.run(
         app,
         host=hosted_bind_host(),
