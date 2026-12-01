@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import secrets
 import time
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+from cryptography.fernet import InvalidToken
 from mcp.server.auth.provider import (
     AuthorizationCode,
     AuthorizationParams,
@@ -16,6 +18,10 @@ from mcp.server.auth.provider import (
 )
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 from pydantic import AnyUrl
+
+from cartesia_mcp.credential_cipher import CredentialCipher, is_encrypted
+
+logger = logging.getLogger(__name__)
 
 AUTH_CODE_TTL_SECONDS = 600
 PENDING_SESSION_TTL_SECONDS = 600
@@ -40,6 +46,17 @@ _KEY_CLIENT_CREDENTIAL = "mcp:oauth:client-cred:"
 _KEY_HOST_CLIENT = "mcp:host-client:"
 # Last initialize clientInfo for a credential. Refreshed on read.
 HOST_CLIENT_TTL_SECONDS = ACCESS_TOKEN_TTL_SECONDS
+
+# Top-level fields of a stored entry that hold a Cartesia API key.
+_CREDENTIAL_FIELDS = ("cartesia_credential", "cartesia_admin_credential")
+_CREDENTIAL_KEY_PREFIXES = (
+    _KEY_PENDING,
+    _KEY_COMPLETED,
+    _KEY_CODE_CREDENTIALS,
+    _KEY_ACCESS,
+    _KEY_REFRESH,
+    _KEY_CLIENT_CREDENTIAL,
+)
 
 
 @dataclass
@@ -168,24 +185,47 @@ class MemoryBackend:
 
 
 class RedisBackend:
-    def __init__(self, redis_url: str) -> None:
+    """Redis storage that keeps Cartesia credentials encrypted at rest."""
+
+    def __init__(self, redis_url: str, cipher: CredentialCipher) -> None:
         import redis
 
         self._redis = redis.from_url(redis_url, decode_responses=True)
         self._redis.ping()
+        self._cipher = cipher
+
+    def _seal(self, value: dict[str, Any]) -> dict[str, Any]:
+        sealed = dict(value)
+        for name in _CREDENTIAL_FIELDS:
+            item = sealed.get(name)
+            if isinstance(item, str) and item and not is_encrypted(item):
+                sealed[name] = self._cipher.encrypt(item)
+        return sealed
+
+    def _open(self, raw: str | bytes) -> dict[str, Any] | None:
+        value = json.loads(raw)
+        try:
+            for name in _CREDENTIAL_FIELDS:
+                item = value.get(name)
+                if isinstance(item, str):
+                    value[name] = self._cipher.decrypt(item)
+        except InvalidToken:
+            logger.warning("Ignoring a stored OAuth entry no configured key decrypts")
+            return None
+        return value
 
     def get_json(self, key: str) -> dict[str, Any] | None:
         raw = self._redis.get(key)
         if raw is None:
             return None
-        return json.loads(raw)
+        return self._open(raw)
 
     def pop_json(self, key: str) -> dict[str, Any] | None:
         # GETDEL is atomic — only one redeeming request can win.
         raw = self._redis.getdel(key)
         if raw is None:
             return None
-        return json.loads(raw)
+        return self._open(raw)
 
     def set_json(
         self,
@@ -194,11 +234,31 @@ class RedisBackend:
         *,
         ttl_seconds: int | None = None,
     ) -> None:
-        payload = json.dumps(value)
+        payload = json.dumps(self._seal(value))
         if ttl_seconds is None:
             self._redis.set(key, payload)
         else:
             self._redis.setex(key, ttl_seconds, payload)
+
+    def encrypt_stored_credentials(self) -> int:
+        """Encrypt credentials stored before encryption was enabled; returns the count.
+
+        XX keeps an entry that was consumed or expired in the meantime from
+        reappearing, and KEEPTTL leaves its expiry unchanged.
+        """
+        rewritten = 0
+        for prefix in _CREDENTIAL_KEY_PREFIXES:
+            for key in self._redis.scan_iter(match=f"{prefix}*"):
+                raw = self._redis.get(key)
+                if raw is None:
+                    continue
+                value = json.loads(raw)
+                sealed = self._seal(value)
+                if sealed != value and self._redis.set(
+                    key, json.dumps(sealed), xx=True, keepttl=True
+                ):
+                    rewritten += 1
+        return rewritten
 
     def expire(self, key: str, ttl_seconds: int) -> None:
         self._redis.expire(key, ttl_seconds)
@@ -802,15 +862,32 @@ def configure_oauth_store_from_env(
     *,
     hosted: bool,
     redis_url: str | None,
+    encryption_keys: str | None,
 ) -> OAuthStore:
-    """Configure the module singleton; fail closed when hosted without Redis."""
+    """Configure the module singleton; fail closed when hosted without Redis or keys.
+
+    ``encryption_keys`` is a comma-separated list of Fernet keys. The first
+    encrypts new entries; the rest only decrypt, which allows key rotation.
+    """
     if hosted:
         if not redis_url:
             raise RuntimeError(
                 "REDIS_URL is required when MCP_HOSTED=1 "
                 "(hosted MCP OAuth state must persist across deploys)"
             )
-        oauth_store.use_backend(RedisBackend(redis_url))
+        keys = [
+            key.strip() for key in (encryption_keys or "").split(",") if key.strip()
+        ]
+        if not keys:
+            raise RuntimeError(
+                "MCP_CREDENTIAL_ENCRYPTION_KEYS is required when MCP_HOSTED=1 "
+                "(stored Cartesia credentials are encrypted at rest)"
+            )
+        backend = RedisBackend(redis_url, CredentialCipher(keys))
+        rewritten = backend.encrypt_stored_credentials()
+        if rewritten:
+            logger.info("Encrypted %d stored OAuth entries", rewritten)
+        oauth_store.use_backend(backend)
     else:
         oauth_store.use_backend(MemoryBackend())
     return oauth_store

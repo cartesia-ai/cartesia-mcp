@@ -68,10 +68,11 @@ def hosted_enabled() -> bool:
 
 
 def configure_hosted_oauth_store() -> None:
-    """Require Redis for hosted OAuth state (fail closed if REDIS_URL is missing)."""
+    """Require Redis and encryption keys for hosted OAuth state (fail closed if missing)."""
     configure_oauth_store_from_env(
         hosted=True,
         redis_url=env_or_none("REDIS_URL"),
+        encryption_keys=env_or_none("MCP_CREDENTIAL_ENCRYPTION_KEYS"),
     )
 
 
