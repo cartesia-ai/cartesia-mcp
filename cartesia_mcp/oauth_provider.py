@@ -85,7 +85,6 @@ _DISALLOWED_REDIRECT_GUIDANCE = (
     "(localhost / 127.0.0.1 / ::1), or an allowlisted https callback. "
     "Self-hosted operators can add exact host|/path pairs via "
     "MCP_OAUTH_EXTRA_HTTPS_REDIRECTS. "
-    "Alternatively authenticate with Authorization: Bearer <CARTESIA_API_KEY>. "
     f"To request an official allowlist entry: {_REDIRECT_ALLOWLIST_ISSUE_URL}"
 )
 
@@ -257,16 +256,6 @@ class CartesiaOAuthProvider(
                 expires_at=stored.expires_at,
                 # Opaque MCP bearer (Redis key); used by revoke_token.
                 claims={"mcp_access_token": token},
-            )
-
-        from cartesia_mcp.credentials import is_valid_bearer_credential
-
-        if is_valid_bearer_credential(token):
-            return AccessToken(
-                token=token,
-                client_id="cartesia_credential",
-                scopes=["mcp"],
-                expires_at=None,
             )
 
         return None

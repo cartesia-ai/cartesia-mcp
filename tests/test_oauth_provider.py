@@ -129,7 +129,6 @@ def test_register_client_rejects_arbitrary_https_redirect():
     assert exc_info.value.error == "invalid_redirect_uri"
     assert rejected in (exc_info.value.error_description or "")
     assert "MCP_OAUTH_EXTRA_HTTPS_REDIRECTS" in (exc_info.value.error_description or "")
-    assert "Bearer" in (exc_info.value.error_description or "")
     assert "issues/new" in (exc_info.value.error_description or "")
 
 
@@ -280,6 +279,15 @@ def test_provider_refresh_grant_rotates_tokens():
     access = asyncio.run(provider.load_access_token(second.access_token))
     assert access is not None
     assert access.token == "sk_car_oauth_test_key"
+
+
+def test_provider_rejects_raw_api_key_as_bearer():
+    _reset_store()
+    provider = CartesiaOAuthProvider(
+        playground_url="https://play.cartesia.ai",
+        mcp_server_url="https://mcp.cartesia.ai",
+    )
+    assert asyncio.run(provider.load_access_token("sk_car_oauth_test_key")) is None
 
 
 def test_provider_revoke_uses_opaque_mcp_bearer():

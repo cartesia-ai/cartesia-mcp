@@ -307,7 +307,7 @@ MCP_OAUTH_EXTRA_HTTPS_REDIRECTS=partner.example|/mcp/oauth/callback
 
 (comma-separated `host|/path` pairs). Prefer adding durable hosts in code for known products.
 
-**Unlisted / custom clients:** use a [Cartesia API key](https://play.cartesia.ai/keys) with `Authorization: Bearer <CARTESIA_API_KEY>` (local `uvx` / stdio or HTTP clients that support bearer auth). To request an official HTTPS callback allowlist entry, [open a GitHub issue](https://github.com/cartesia-ai/cartesia-mcp/issues/new).
+**Unlisted / custom clients:** the hosted endpoint accepts OAuth only. It does not accept a Cartesia API key sent as `Authorization: Bearer`. To use an unlisted client with an API key, run the local server with `CARTESIA_API_KEY` set (for example `uvx cartesia-mcp`). To request an official HTTPS callback allowlist entry, [open a GitHub issue](https://github.com/cartesia-ai/cartesia-mcp/issues/new).
 
 ### Claude directory path (`/mcp-claude`)
 

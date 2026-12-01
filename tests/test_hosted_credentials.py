@@ -5,7 +5,6 @@ import pytest
 from cartesia_mcp.credentials import (
     configure_hosted_mode,
     configure_stdio_credentials,
-    is_valid_bearer_credential,
     looks_like_cartesia_api_key,
     resolve_admin_api_credential,
     resolve_api_credential,
@@ -16,12 +15,6 @@ from cartesia_mcp.credentials import (
 def test_api_key_detection():
     assert looks_like_cartesia_api_key("sk_car_abc.def")
     assert not looks_like_cartesia_api_key("sk_car_admin_abc.def")
-
-
-def test_valid_bearer_credential():
-    assert is_valid_bearer_credential("sk_car_abc.def")
-    assert not is_valid_bearer_credential("eyJhbGciOiJIUzI1NiJ9.x.y")
-    assert not is_valid_bearer_credential("sk_car_admin_abc.def")
 
 
 def test_stdio_credential_resolution():

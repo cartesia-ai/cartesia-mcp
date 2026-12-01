@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from contextvars import ContextVar
 
-from cartesia_mcp.sdk_setup import is_admin_api_key
-
 _stdio_api_key: str | None = None
 _stdio_admin_api_key: str | None = None
 _hosted_mode: bool = False
@@ -48,7 +46,7 @@ def resolve_api_credential() -> str:
 
     raise ValueError(
         "No Cartesia credential. Set CARTESIA_API_KEY for stdio, or authenticate "
-        "via bearer token / OAuth for hosted MCP."
+        "via OAuth for hosted MCP."
     )
 
 
@@ -65,7 +63,3 @@ def resolve_admin_api_credential() -> str | None:
 
 def looks_like_cartesia_api_key(token: str) -> bool:
     return token.startswith("sk_car_") and not token.startswith("sk_car_admin_")
-
-
-def is_valid_bearer_credential(token: str) -> bool:
-    return looks_like_cartesia_api_key(token) and not is_admin_api_key(token)
