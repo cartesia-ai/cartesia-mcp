@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.2](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.7.1...cartesia-mcp-v1.7.2) (2026-12-01)
+
+
+### Bug Fixes
+
+* use a full-bleed square MCP icon ([#192](https://github.com/cartesia-ai/cartesia-mcp/issues/192)) ([528eef0](https://github.com/cartesia-ai/cartesia-mcp/commit/528eef0d03e054f17e75d5b9b97405059de4e712))
+
 ## [1.7.1](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.7.0...cartesia-mcp-v1.7.1) (2026-12-01)
 
 
