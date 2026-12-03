@@ -10,7 +10,7 @@ import cartesia_mcp.server as server
 def test_all_tools_have_annotation_title_and_hint(monkeypatch):
     monkeypatch.setattr("cartesia_mcp.tool_visibility.admin_tools_available", lambda: True)
     tools = asyncio.run(server.mcp.list_tools())
-    assert len(tools) == 85
+    assert len(tools) == 86
 
     for tool in tools:
         assert tool.annotations is not None, f"{tool.name} is missing annotations"
@@ -42,6 +42,7 @@ def test_read_only_tools():
         "list_agent_tools",
         "get_agent_tool",
         "list_models",
+        "whoami",
         "list_voices",
         "get_credit_usage",
         "list_pronunciation_dicts",

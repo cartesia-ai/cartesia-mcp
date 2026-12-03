@@ -700,6 +700,21 @@ def list_models(
 
 
 @mcp.tool(
+    annotations=_read_only_tool("Get current API key"),
+    description="""
+        Returns the organization and API key this connection acts as
+        (`GET /whoami`): `org_id`, `org_name`, `key_id`, `key_type`
+        (`standard` or `admin`), and `key_description`.
+
+        Call it first to confirm which organization a request will bill and
+        change, or when a call fails with an auth error. Personal account keys
+        are not supported.
+        """)
+def whoami() -> dict[str, typing.Any]:
+    return extra_api.get_whoami(_api_client())
+
+
+@mcp.tool(
     annotations=_additive_tool("Add voice accents"),
     description="""
         Add accents to an instant voice clone you own so a single voice_id can speak

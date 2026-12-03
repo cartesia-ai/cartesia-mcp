@@ -182,3 +182,8 @@ def create_file_download_link(
     if not isinstance(url, str) or not url.strip():
         raise RuntimeError("files API did not return a download link URL")
     return url
+
+
+def get_whoami(client: Cartesia) -> dict[str, typing.Any]:
+    """GET /whoami: the organization and API key the connection authenticates with."""
+    return client.get("/whoami", cast_to=dict[str, typing.Any])
