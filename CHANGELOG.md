@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.9.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.8.0...cartesia-mcp-v1.9.0) (2026-12-04)
+
+
+### Features
+
+* add whoami tool ([#196](https://github.com/cartesia-ai/cartesia-mcp/issues/196)) ([bdd369b](https://github.com/cartesia-ai/cartesia-mcp/commit/bdd369b1c73fbbf2359f3ebd9bb5ac54190cc4f8))
+
 ## [1.8.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.7.2...cartesia-mcp-v1.8.0) (2026-12-01)
 
 
