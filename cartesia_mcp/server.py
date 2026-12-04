@@ -39,8 +39,10 @@ from cartesia_mcp import (
     mcp_app,
 )
 from cartesia_mcp.api_version import CARTESIA_VERSION
+from cartesia_mcp.clients import get_admin_client
 from cartesia_mcp.constants import DEFAULT_MODEL_ID
 from cartesia_mcp.credentials import (
+    resolve_admin_api_credential,
     resolve_api_credential,
 )
 from cartesia_mcp.custom_types import (
@@ -706,12 +708,16 @@ def list_models(
         (`GET /whoami`): `org_id`, `org_name`, `key_id`, `key_type`
         (`standard` or `admin`), and `key_description`.
 
-        Call it first to confirm which organization a request will bill and
-        change, or when a call fails with an auth error. Personal account keys
-        are not supported.
+        When an admin key is configured, `admin` is that same object for the
+        admin key. Call it first to confirm which organization a request will
+        bill and change, or when a call fails with an auth error. Personal
+        account keys are not supported.
         """)
 def whoami() -> dict[str, typing.Any]:
-    return extra_api.get_whoami(_api_client())
+    identity = extra_api.get_whoami(_api_client())
+    if resolve_admin_api_credential() is None:
+        return identity
+    return {**identity, "admin": extra_api.get_whoami(get_admin_client())}
 
 
 @mcp.tool(
