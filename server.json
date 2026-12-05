@@ -1,6 +1,6 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.cartesia-ai/cartesia-mcp",
+  "name": "ai.cartesia/mcp",
   "title": "Cartesia",
   "description": "Cartesia voice AI: text-to-speech, speech-to-text, voice cloning, and voice management.",
   "websiteUrl": "https://docs.cartesia.ai/tools/ai/mcp",

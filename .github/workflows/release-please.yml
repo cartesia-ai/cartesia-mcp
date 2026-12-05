@@ -58,7 +58,6 @@ jobs:
     continue-on-error: true
     permissions:
       contents: read
-      id-token: write
     env:
       MCP_PUBLISHER_VERSION: v1.8.9
     steps:
@@ -83,7 +82,10 @@ jobs:
             "$archive"
           tar xzf "$archive" mcp-publisher
 
+      # Publishes as ai.cartesia/mcp: the TXT record on cartesia.ai holds the public half of this key.
       - name: Publish to MCP Registry
+        env:
+          MCP_REGISTRY_PRIVATE_KEY: ${{ secrets.MCP_REGISTRY_PRIVATE_KEY }}
         run: |
-          ./mcp-publisher login github-oidc
+          ./mcp-publisher login dns --domain cartesia.ai --private-key "$MCP_REGISTRY_PRIVATE_KEY"
           ./mcp-publisher publish

@@ -1,6 +1,6 @@
 # Cartesia MCP Server
 
-<!-- mcp-name: io.github.cartesia-ai/cartesia-mcp -->
+<!-- mcp-name: ai.cartesia/mcp -->
 
 [![PyPI version](https://img.shields.io/pypi/v/cartesia-mcp)](https://pypi.org/project/cartesia-mcp/)
 
