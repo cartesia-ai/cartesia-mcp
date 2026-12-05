@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.10.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.9.0...cartesia-mcp-v1.10.0) (2026-12-05)
+
+
+### Features
+
+* allow antigravity oauth callbacks ([#198](https://github.com/cartesia-ai/cartesia-mcp/issues/198)) ([d875958](https://github.com/cartesia-ai/cartesia-mcp/commit/d875958d9bc2b9f916504a60f9217952d2ad042e))
+
 ## [1.9.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.8.0...cartesia-mcp-v1.9.0) (2026-12-04)
 
 
