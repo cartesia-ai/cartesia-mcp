@@ -7,12 +7,11 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 # eMudhra/emSign CA key compromise (2026-10, DSA-6572-1): refuse to build on a
 # Debian trust store that still contains "emSign ECC Root CA - G3".
-RUN . /etc/os-release && case "$VERSION_CODENAME" in \
-      bookworm) min=20250419~deb12u2 ;; \
-      trixie)   min=20250419+deb13u1 ;; \
-      *) echo "unhandled Debian codename: $VERSION_CODENAME" >&2; exit 1 ;; \
-    esac \
-    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' ca-certificates)" ge "$min"
+RUN . /etc/os-release \
+    && if [ "$VERSION_CODENAME" != trixie ]; then \
+         echo "expected Debian trixie (OpenSSL 3.5+), got $VERSION_CODENAME" >&2; exit 1; \
+       fi \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' ca-certificates)" ge "20250419+deb13u1"
 
 WORKDIR /app
 
