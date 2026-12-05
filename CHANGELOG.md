@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.10.0...cartesia-mcp-v1.11.0) (2026-12-05)
+
+
+### Features
+
+* publish to the MCP Registry as ai.cartesia/mcp ([#200](https://github.com/cartesia-ai/cartesia-mcp/issues/200)) ([8a0f045](https://github.com/cartesia-ai/cartesia-mcp/commit/8a0f04511081c840f08a8ebf48c601f645febd8b))
+
 ## [1.10.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.9.0...cartesia-mcp-v1.10.0) (2026-12-05)
 
 
