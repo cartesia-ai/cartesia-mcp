@@ -55,6 +55,9 @@ _HTTPS_REDIRECT_EXACT = frozenset(
         ("insiders.vscode.dev", "/redirect"),
         # Devin / Devin Enterprise (all tenants share this callback host).
         ("api.devin.ai", "/mcp/oauth/callback"),
+        # Antigravity: local app, then Remote Agents.
+        ("antigravity.google", "/oauth-callback"),
+        ("antigravity.google.com", "/oauth/callback"),
         ("vertexaisearch.cloud.google.com", "/oauth-redirect"),
         ("www.make.com", "/oauth/cb/mcp"),
         ("oauth.n8n.cloud", "/oauth2/callback"),
