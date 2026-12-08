@@ -42,6 +42,6 @@ def test_send_feedback_forwards_identity_and_secret(
     assert kwargs["json"] == {
         "category": "bug",
         "message": "Confusing error",
-        "org_id": "org_1",
+        "owner_id": "org_1",
         "key_id": "key_1",
     }

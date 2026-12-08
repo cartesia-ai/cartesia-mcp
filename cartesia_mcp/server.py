@@ -765,7 +765,7 @@ def send_feedback(
     body: dict[str, typing.Any] = {
         "category": category,
         "message": message,
-        "org_id": identity["org_id"],
+        "owner_id": identity["org_id"],
         "key_id": identity["key_id"],
     }
     if tool_name is not None:
