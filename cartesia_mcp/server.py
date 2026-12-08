@@ -9,6 +9,7 @@ import os
 import typing
 from pathlib import Path
 
+import httpx
 from cartesia import omit
 from cartesia.types import (
     AttachVoiceAccent,
@@ -61,6 +62,9 @@ from cartesia_mcp.extra_api import (
     UsageInterval,
 )
 from cartesia_mcp.hosted import (
+    feedback_url,
+    hosted_enabled,
+    internal_secret,
     run_hosted,
 )
 from cartesia_mcp.mcp_app import (
@@ -718,6 +722,62 @@ def whoami() -> dict[str, typing.Any]:
     if resolve_admin_api_credential() is None:
         return identity
     return {**identity, "admin": extra_api.get_whoami(get_admin_client())}
+
+
+@mcp.tool(
+    annotations=_additive_tool("Send feedback"),
+    description="""
+        Send feedback about this Cartesia MCP server to the Cartesia team: a bug, a
+        confusing tool, a missing capability, or an error the docs did not explain.
+        Call it only when the user asks for feedback or a tool failure is worth
+        reporting; do not call it proactively. Set `tool_name` when the feedback is
+        about one tool. Do not put API keys or other secrets in `message`. Feedback
+        is stored only by the hosted server; a local server returns `submitted: false`.
+        """)
+def send_feedback(
+    message: typing.Annotated[
+        str,
+        Field(
+            min_length=1,
+            max_length=4000,
+            description="What happened, or what would have helped, in plain text.",
+        ),
+    ],
+    category: typing.Annotated[
+        typing.Literal["bug", "usability", "feature_request", "other"],
+        Field(description="Kind of feedback."),
+    ] = "other",
+    tool_name: typing.Annotated[
+        str | None,
+        Field(
+            min_length=1,
+            max_length=100,
+            description="Name of the tool the feedback is about, if any.",
+        ),
+    ] = None,
+) -> dict[str, typing.Any]:
+    if not hosted_enabled():
+        return {"submitted": False}
+    secret = internal_secret()
+    if secret is None:
+        raise RuntimeError("Feedback is not configured on this server.")
+    identity = extra_api.get_whoami(_api_client())
+    body: dict[str, typing.Any] = {
+        "category": category,
+        "message": message,
+        "org_id": identity["org_id"],
+        "key_id": identity["key_id"],
+    }
+    if tool_name is not None:
+        body["tool_name"] = tool_name
+    response = httpx.post(
+        feedback_url(),
+        json=body,
+        headers={"Authorization": f"Bearer {secret}"},
+        timeout=10.0,
+    )
+    response.raise_for_status()
+    return {"submitted": True}
 
 
 @mcp.tool(

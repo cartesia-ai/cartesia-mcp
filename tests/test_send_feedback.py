@@ -1,0 +1,47 @@
+from unittest.mock import MagicMock, patch
+
+import cartesia_mcp.server as server
+
+
+@patch("cartesia_mcp.server.httpx.post")
+@patch("cartesia_mcp.server.hosted_enabled", return_value=False)
+def test_send_feedback_is_a_no_op_on_local_server(
+    _hosted: MagicMock, mock_post: MagicMock
+) -> None:
+    assert server.send_feedback(message="Works") == {"submitted": False}
+    mock_post.assert_not_called()
+
+
+@patch("cartesia_mcp.server.httpx.post")
+@patch(
+    "cartesia_mcp.server.feedback_url", return_value="https://backend.test/mcp/feedback"
+)
+@patch("cartesia_mcp.server.internal_secret", return_value="test-secret")
+@patch("cartesia_mcp.server.hosted_enabled", return_value=True)
+@patch(
+    "cartesia_mcp.server.extra_api.get_whoami",
+    return_value={"org_id": "org_1", "key_id": "key_1"},
+)
+@patch("cartesia_mcp.server._api_client")
+def test_send_feedback_forwards_identity_and_secret(
+    _client: MagicMock,
+    _whoami: MagicMock,
+    _hosted: MagicMock,
+    _secret: MagicMock,
+    _url: MagicMock,
+    mock_post: MagicMock,
+) -> None:
+    mock_post.return_value.raise_for_status = MagicMock()
+
+    result = server.send_feedback(message="Confusing error", category="bug")
+
+    assert result == {"submitted": True}
+    args, kwargs = mock_post.call_args
+    assert args == ("https://backend.test/mcp/feedback",)
+    assert kwargs["headers"] == {"Authorization": "Bearer test-secret"}
+    assert kwargs["json"] == {
+        "category": "bug",
+        "message": "Confusing error",
+        "org_id": "org_1",
+        "key_id": "key_1",
+    }

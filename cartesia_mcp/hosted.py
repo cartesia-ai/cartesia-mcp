@@ -92,6 +92,11 @@ def internal_secret() -> str | None:
     return env_or_none("MCP_INTERNAL_SECRET")
 
 
+def feedback_url() -> str:
+    base = env_or_none("BACKEND_URL") or "https://backend.cartesia.ai"
+    return f"{base.rstrip('/')}/mcp/feedback"
+
+
 def hosted_bind_host() -> str:
     return "0.0.0.0"
 
