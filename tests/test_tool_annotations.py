@@ -10,7 +10,7 @@ import cartesia_mcp.server as server
 def test_all_tools_have_annotation_title_and_hint(monkeypatch):
     monkeypatch.setattr("cartesia_mcp.tool_visibility.admin_tools_available", lambda: True)
     tools = asyncio.run(server.mcp.list_tools())
-    assert len(tools) == 87
+    assert len(tools) == 91
 
     for tool in tools:
         assert tool.annotations is not None, f"{tool.name} is missing annotations"
@@ -37,6 +37,8 @@ def test_read_only_tools():
         "get_agent_call",
         "list_agent_versions",
         "get_agent_version",
+        "get_agent_traffic_allocation",
+        "list_agent_traffic_allocations",
         "list_phone_numbers",
         "get_phone_number",
         "list_agent_tools",
@@ -110,6 +112,8 @@ def test_destructive_tools():
         "delete_pronunciation_dict",
         "update_agent",
         "delete_agent",
+        "update_agent_traffic_allocation",
+        "clear_agent_traffic_allocation",
         "update_agent_tool",
         "delete_agent_tool",
         "update_knowledge_folder",
@@ -186,7 +190,7 @@ def test_all_tools_set_idempotent_and_open_world_hints():
         "update_event_webhook",
         "text_to_speech",
     }
-    non_idempotent_tools = REAL_WORLD_TOOLS | {"update_agent"}
+    non_idempotent_tools = REAL_WORLD_TOOLS | {"update_agent", "update_agent_traffic_allocation"}
     for tool in asyncio.run(server.mcp.list_tools()):
         annotations = tool.annotations
         assert annotations is not None

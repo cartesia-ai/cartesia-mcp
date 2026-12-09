@@ -419,6 +419,7 @@ _CALL_SUMMARY_FIELDS = (
     "id",
     "agent_id",
     "agent_version_id",
+    "traffic_allocation_id",
     "status",
     "end_reason",
     "error_message",

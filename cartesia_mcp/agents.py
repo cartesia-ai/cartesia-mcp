@@ -17,6 +17,9 @@ from cartesia.types.agents.phone_numbers.provider_update_params import (
 )
 from cartesia.types.agents.tool_create_params import ToolCreateParams
 from cartesia.types.agents.tool_update_params import ToolUpdateParams
+from cartesia.types.agents.traffic_allocation_update_params import (
+    Target as TrafficAllocationTarget,
+)
 from pydantic import Field
 
 from cartesia_mcp import extra_api
@@ -213,9 +216,10 @@ def create_agent(
         `detach_knowledge_folder`, `attach_knowledge_document`, or
         `detach_knowledge_document`. Those keep the other ids.
 
-        Each `config` change publishes a new version, which live calls use
-        right away. Describe it with `version_description`. Name and
-        description changes do not create a version.
+        Each `config` change publishes a new version, which new calls use
+        right away unless a traffic allocation is active. Describe it with
+        `version_description`. Name and description changes do not create a
+        version.
 
         Credentials for `config.model.custom_llm` can't be sent through this tool. `get_agent` returns each stored credential without its value. Send it back in that form and Cartesia keeps the stored value. To set or change a credential, have the user call `PATCH /v1/agents/{agent_id}` with their API key.
         """)
@@ -300,7 +304,7 @@ def _set_agent_reference(
         Add one tool id to an agent and keep the tools already attached. Prefer
         this over `update_agent` when adding a single tool. `config.tools`
         replaces the whole list. Publishes a new version when the tool was not
-        already attached. Live calls use that version right away.
+        already attached. New calls use that version right away unless a traffic allocation is active.
         """,
 )
 def attach_agent_tool(
@@ -321,7 +325,7 @@ def attach_agent_tool(
     description="""
         Remove one tool id from an agent and keep the others. Confirm the tool
         and the agent with the user first. Publishes a new version when the
-        tool was attached. Live calls use that version right away.
+        tool was attached. New calls use that version right away unless a traffic allocation is active.
         """,
 )
 def detach_agent_tool(
@@ -343,7 +347,7 @@ def detach_agent_tool(
         Let an agent search one more knowledge folder, and keep the folders
         already attached. Prefer this over `update_agent`, which replaces
         `config.knowledge_base_folders`. Publishes a new version when the
-        folder was not already attached. Live calls use that version right away.
+        folder was not already attached. New calls use that version right away unless a traffic allocation is active.
         """,
 )
 def attach_knowledge_folder(
@@ -366,7 +370,7 @@ def attach_knowledge_folder(
     description="""
         Stop an agent searching one knowledge folder, and keep the others.
         Confirm the folder and the agent with the user first. Does not delete
-        the folder. Publishes a new version when the folder was attached; live calls use it right away.
+        the folder. Publishes a new version when the folder was attached. New calls use that version right away unless a traffic allocation is active.
         """,
 )
 def detach_knowledge_folder(
@@ -390,7 +394,7 @@ def detach_knowledge_folder(
         Let an agent search one more knowledge document, and keep the documents
         already attached. Prefer this over `update_agent`, which replaces
         `config.knowledge_base_documents`. Publishes a new version when the
-        document was not already attached. Live calls use that version right away.
+        document was not already attached. New calls use that version right away unless a traffic allocation is active.
         """,
 )
 def attach_knowledge_document(
@@ -413,7 +417,7 @@ def attach_knowledge_document(
     description="""
         Stop an agent searching one knowledge document, and keep the others.
         Confirm the document and the agent with the user first. Does not delete
-        the document. Publishes a new version when the document was attached; live calls use it right away.
+        the document. Publishes a new version when the document was attached. New calls use that version right away unless a traffic allocation is active.
         """,
 )
 def detach_knowledge_document(
@@ -655,6 +659,116 @@ def get_agent_version(
         .agents.versions.retrieve(version_id, agent_id=agent_id)
         .to_dict(mode="json")
     )
+
+
+@mcp.tool(
+    annotations=_read_only_tool("Get agent traffic allocation"),
+    description="""
+        Get the traffic allocation that splits an agent's new calls across its versions.
+
+        Returns a not-found error when the agent has no active allocation. New calls then use the agent's current version.
+        """)
+def get_agent_traffic_allocation(
+    agent_id: typing.Annotated[
+        str,
+        Field(min_length=1, description="Managed Agent ID (`agent_...`)."),
+    ],
+) -> dict[str, typing.Any]:
+    return (
+        _api_client()
+        .agents.traffic_allocations.retrieve(agent_id)
+        .to_dict(mode="json")
+    )
+
+
+@mcp.tool(
+    annotations=_read_only_tool("List agent traffic allocations"),
+    description="""
+        List an agent's traffic allocation revisions, newest first.
+
+        A revision with empty `targets` marks when the allocation was cleared. Match a call's `traffic_allocation_id` to a revision `id`.
+        """)
+def list_agent_traffic_allocations(
+    agent_id: typing.Annotated[
+        str,
+        Field(min_length=1, description="Managed Agent ID (`agent_...`)."),
+    ],
+    limit: typing.Annotated[
+        typing.Optional[int],
+        Field(ge=1, le=100, description="Revisions per page."),
+    ] = 10,
+    starting_after: typing.Annotated[
+        typing.Optional[str],
+        Field(description="Cursor: `next_page` from the previous result."),
+    ] = None,
+    ending_before: typing.Annotated[
+        typing.Optional[str],
+        Field(description="Cursor: allocation ID to end before (previous page)."),
+    ] = None,
+) -> dict[str, typing.Any]:
+    return sdk_page_to_result(
+        _api_client().agents.traffic_allocations.list(
+            agent_id,
+            limit=_or_omit(limit),
+            starting_after=_or_omit(starting_after),
+            ending_before=_or_omit(ending_before),
+        )
+    )
+
+
+@mcp.tool(
+    annotations=_destructive_tool("Update agent traffic allocation", idempotent=False),
+    description="""
+        Split an agent's new calls across its versions, for an A/B test or a gradual rollout. Confirm the versions and percentages with the user first.
+
+        Replaces the active allocation. Calls already in progress keep their version.
+
+        While an allocation is active, versions published by `update_agent` or the attach and detach tools get no traffic until you add them here or call `clear_agent_traffic_allocation`.
+        """)
+def update_agent_traffic_allocation(
+    agent_id: typing.Annotated[
+        str,
+        Field(min_length=1, description="Managed Agent ID (`agent_...`)."),
+    ],
+    targets: typing.Annotated[
+        list[TrafficAllocationTarget],
+        Field(
+            min_length=1,
+            max_length=5,
+            description="Distinct version IDs from `list_agent_versions`, each with a `percentage` (up to two decimals). Percentages must total 100.",
+        ),
+    ],
+    assignment_strategy: typing.Annotated[
+        typing.Optional[typing.Literal["sticky_by_caller", "random_per_call"]],
+        Field(
+            description="`sticky_by_caller` keeps a phone number on one version while the split is unchanged. `random_per_call` picks a version for each call. Omit to keep the active allocation's strategy, or `sticky_by_caller` for a new one.",
+        ),
+    ] = None,
+) -> dict[str, typing.Any]:
+    return (
+        _api_client()
+        .agents.traffic_allocations.update(
+            agent_id,
+            targets=targets,
+            assignment_strategy=_or_omit(assignment_strategy),
+        )
+        .to_dict(mode="json")
+    )
+
+
+@mcp.tool(
+    annotations=_destructive_tool("Clear agent traffic allocation"),
+    description="""
+        End an agent's traffic allocation so all new calls use its current version. Confirm with the user first.
+        """)
+def clear_agent_traffic_allocation(
+    agent_id: typing.Annotated[
+        str,
+        Field(min_length=1, description="Managed Agent ID (`agent_...`)."),
+    ],
+) -> dict[str, typing.Any]:
+    _api_client().agents.traffic_allocations.clear(agent_id)
+    return {"success": True}
 
 
 @mcp.tool(

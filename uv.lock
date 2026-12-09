@@ -66,7 +66,7 @@ wheels = [
 
 [[package]]
 name = "cartesia"
-version = "5.1.0"
+version = "5.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
@@ -76,9 +76,9 @@ dependencies = [
     { name = "sniffio" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/7c/96/926edc18e697a74f2c3b1a64b2f88e6aef62118fe119b1eb9dfd7d5ad067/cartesia-5.1.0.tar.gz", hash = "sha256:6560f2623c4b575c81dd9419f66c02791f254b5ce2ce82f4cb7a76e78ad50bb3", size = 402415, upload-time = "2026-11-17T22:14:27.348Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/bb/bd/48d38f68914d88cc5a00f073377a0670bc2c28c85696522b7ff6f411d970/cartesia-5.4.0.tar.gz", hash = "sha256:53f80aa65615ee72dcb849bad3ced148fc7bfccc1639bb5123b01925c176489c", size = 415075, upload-time = "2026-12-09T19:21:56.6Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/80/7a/aff2f213b2109d5ab36e4d64eeb6cca09609433cbf086e8717e30b9f1e5a/cartesia-5.1.0-py3-none-any.whl", hash = "sha256:cdd794ca6c6aa0eb396b1d6af94996dff7c46fcc14b9534967d7107ebb7d7dc6", size = 335589, upload-time = "2026-11-17T22:14:25.975Z" },
+    { url = "https://files.pythonhosted.org/packages/18/e0/d038d07f931f92974f1b8d43bc9cb0cb8ed85da796913f8a45dee4dd1d3c/cartesia-5.4.0-py3-none-any.whl", hash = "sha256:f95097ce6069c0a725441cec90b601ac7718cea4b3894b9a998e702021071358", size = 360504, upload-time = "2026-12-09T19:21:58.007Z" },
 ]
 
 [package.optional-dependencies]
@@ -88,7 +88,7 @@ websockets = [
 
 [[package]]
 name = "cartesia-mcp"
-version = "1.11.0"
+version = "1.12.0"
 source = { editable = "." }
 dependencies = [
     { name = "cartesia", extra = ["websockets"] },
@@ -114,7 +114,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "cartesia", extras = ["websockets"], specifier = ">=5.1.0,<6" },
+    { name = "cartesia", extras = ["websockets"], specifier = ">=5.4.0,<6" },
     { name = "cryptography", specifier = ">=44.0.0" },
     { name = "ddtrace", marker = "extra == 'hosted'", specifier = ">=4.8.2,<5" },
     { name = "httpx", specifier = ">=0.28.1" },
