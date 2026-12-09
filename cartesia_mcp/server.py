@@ -9,6 +9,7 @@ import os
 import typing
 from pathlib import Path
 
+import httpx
 from cartesia import omit
 from cartesia.types import (
     AttachVoiceAccent,
@@ -39,6 +40,7 @@ from cartesia_mcp import (
     mcp_app,
 )
 from cartesia_mcp.api_version import CARTESIA_VERSION
+from cartesia_mcp.client_headers import get_package_version
 from cartesia_mcp.clients import get_admin_client
 from cartesia_mcp.constants import DEFAULT_MODEL_ID
 from cartesia_mcp.credentials import (
@@ -61,6 +63,9 @@ from cartesia_mcp.extra_api import (
     UsageInterval,
 )
 from cartesia_mcp.hosted import (
+    feedback_url,
+    hosted_enabled,
+    internal_secret,
     run_hosted,
 )
 from cartesia_mcp.mcp_app import (
@@ -718,6 +723,65 @@ def whoami() -> dict[str, typing.Any]:
     if resolve_admin_api_credential() is None:
         return identity
     return {**identity, "admin": extra_api.get_whoami(get_admin_client())}
+
+
+@mcp.tool(
+    annotations=_additive_tool("Send feedback"),
+    description="""
+        Report a problem with this Cartesia MCP server to the Cartesia team. Agents
+        call this: when a Cartesia tool fails in a way its description or the error
+        did not explain, returns something confusing, or lacks a capability the task
+        needed. Send one report per issue, with what you tried, what happened, and
+        what would have helped, then tell the user you sent it. Do not report ordinary
+        input mistakes. Set `tool_name` when the report is about one tool. Do not put
+        API keys, personal data, or other secrets in `message`. Reports are stored
+        only by the hosted server; a local server returns `submitted: false`.
+        """)
+def send_feedback(
+    message: typing.Annotated[
+        str,
+        Field(
+            min_length=1,
+            max_length=4000,
+            description="What you tried, what happened, and what would have helped, in plain text.",
+        ),
+    ],
+    category: typing.Annotated[
+        typing.Literal["bug", "usability", "feature_request", "other"],
+        Field(description="Kind of feedback."),
+    ] = "other",
+    tool_name: typing.Annotated[
+        str | None,
+        Field(
+            min_length=1,
+            max_length=100,
+            description="Name of the tool the feedback is about, if any.",
+        ),
+    ] = None,
+) -> dict[str, typing.Any]:
+    if not hosted_enabled():
+        return {"submitted": False}
+    secret = internal_secret()
+    if secret is None:
+        raise RuntimeError("Feedback is not configured on this server.")
+    identity = extra_api.get_whoami(_api_client())
+    body: dict[str, typing.Any] = {
+        "category": category,
+        "message": message,
+        "owner_id": identity["org_id"],
+        "key_id": identity["key_id"],
+        "mcp_version": get_package_version(),
+    }
+    if tool_name is not None:
+        body["tool_name"] = tool_name
+    response = httpx.post(
+        feedback_url(),
+        json=body,
+        headers={"Authorization": f"Bearer {secret}"},
+        timeout=10.0,
+    )
+    response.raise_for_status()
+    return {"submitted": True}
 
 
 @mcp.tool(

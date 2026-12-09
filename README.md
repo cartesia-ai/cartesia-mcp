@@ -92,6 +92,7 @@ Keep this table in sync with `@mcp.tool` registrations in `cartesia_mcp/server.p
 | `list_accents` | List catalog accent IDs and metadata (`british`, `standard-japanese`, …) |
 | `list_models` | List Sonic and Ink ids for TTS and STT. Not a Managed Agent `model.id` |
 | `whoami` | Show the organization and API key the connection acts as, including the admin key when one is configured |
+| `send_feedback` | For agents to report a problem with this MCP server (bug, usability, feature request). Stored by the hosted server only; a local server does nothing |
 | `list_agents` | List Managed Agents (search by name) |
 | `get_agent` | Get an agent's current config and a Playground link to try it |
 | `create_agent` | Create a Managed Agent from instructions, model, voice, and system tools; returns a Playground link |
@@ -312,7 +313,7 @@ MCP_OAUTH_EXTRA_HTTPS_REDIRECTS=partner.example|/mcp/oauth/callback
 
 ### Claude directory path (`/mcp-claude`)
 
-The hosted server also answers on `/mcp-claude`, the URL listed in the Claude Connectors Directory. The directory bars AI audio generation, so requests on that path only see the tools named in [`cartesia_mcp/claude_tools.py`](cartesia_mcp/claude_tools.py): the Managed Agents tools plus `list_voices` and `get_voice`. The other tools, every prompt and every resource are hidden there, the TTS player's Apps extension isn't advertised, and calling a hidden tool returns `Unknown tool`. Its instructions point users to the [MCP docs](https://docs.cartesia.ai/tools/ai/mcp) for Cartesia's other APIs.
+The hosted server also answers on `/mcp-claude`, the URL listed in the Claude Connectors Directory. The directory bars AI audio generation, so requests on that path only see the tools named in [`cartesia_mcp/claude_tools.py`](cartesia_mcp/claude_tools.py): the Managed Agents tools plus `list_voices`, `get_voice` and `send_feedback`. The other tools, every prompt and every resource are hidden there, the TTS player's Apps extension isn't advertised, and calling a hidden tool returns `Unknown tool`. Its instructions point users to the [MCP docs](https://docs.cartesia.ai/tools/ai/mcp) for Cartesia's other APIs.
 
 Both paths run on one deployment and share sign-in and sessions. `/mcp-claude` has its own OAuth resource metadata at `/.well-known/oauth-protected-resource/mcp-claude`. Every new tool is served on `/mcp`. To also serve it on `/mcp-claude`, add its name to `claude_tools.py`. Never add a tool that generates or clones speech.
 
