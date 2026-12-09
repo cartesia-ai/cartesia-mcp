@@ -72,5 +72,7 @@ CLAUDE_TOOLS = frozenset(
         # Not agents tools: they let an agent pick its voice. They read voices, not generate audio.
         "list_voices",
         "get_voice",
+        # Not an agents tool: it lets an agent report a problem with this server. No audio.
+        "send_feedback",
     }
 )

@@ -1,6 +1,10 @@
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 import cartesia_mcp.server as server
+from cartesia_mcp.client_headers import get_package_version
+from cartesia_mcp.hosted import feedback_url
 
 
 @patch("cartesia_mcp.server.httpx.post")
@@ -44,4 +48,14 @@ def test_send_feedback_forwards_identity_and_secret(
         "message": "Confusing error",
         "owner_id": "org_1",
         "key_id": "key_1",
+        "mcp_version": get_package_version(),
     }
+
+
+def test_feedback_url_targets_the_backend_mcp_route(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("BACKEND_URL", raising=False)
+    assert feedback_url() == "https://backend.cartesia.ai/mcp/feedback"
+    monkeypatch.setenv("BACKEND_URL", "http://localhost:3001/")
+    assert feedback_url() == "http://localhost:3001/mcp/feedback"

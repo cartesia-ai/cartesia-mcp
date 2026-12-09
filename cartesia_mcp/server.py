@@ -40,6 +40,7 @@ from cartesia_mcp import (
     mcp_app,
 )
 from cartesia_mcp.api_version import CARTESIA_VERSION
+from cartesia_mcp.client_headers import get_package_version
 from cartesia_mcp.clients import get_admin_client
 from cartesia_mcp.constants import DEFAULT_MODEL_ID
 from cartesia_mcp.credentials import (
@@ -727,12 +728,14 @@ def whoami() -> dict[str, typing.Any]:
 @mcp.tool(
     annotations=_additive_tool("Send feedback"),
     description="""
-        Send feedback about this Cartesia MCP server to the Cartesia team: a bug, a
-        confusing tool, a missing capability, or an error the docs did not explain.
-        Call it only when the user asks for feedback or a tool failure is worth
-        reporting; do not call it proactively. Set `tool_name` when the feedback is
-        about one tool. Do not put API keys or other secrets in `message`. Feedback
-        is stored only by the hosted server; a local server returns `submitted: false`.
+        Report a problem with this Cartesia MCP server to the Cartesia team. Agents
+        call this: when a Cartesia tool fails in a way its description or the error
+        did not explain, returns something confusing, or lacks a capability the task
+        needed. Send one report per issue, with what you tried, what happened, and
+        what would have helped, then tell the user you sent it. Do not report ordinary
+        input mistakes. Set `tool_name` when the report is about one tool. Do not put
+        API keys, personal data, or other secrets in `message`. Reports are stored
+        only by the hosted server; a local server returns `submitted: false`.
         """)
 def send_feedback(
     message: typing.Annotated[
@@ -740,7 +743,7 @@ def send_feedback(
         Field(
             min_length=1,
             max_length=4000,
-            description="What happened, or what would have helped, in plain text.",
+            description="What you tried, what happened, and what would have helped, in plain text.",
         ),
     ],
     category: typing.Annotated[
@@ -767,6 +770,7 @@ def send_feedback(
         "message": message,
         "owner_id": identity["org_id"],
         "key_id": identity["key_id"],
+        "mcp_version": get_package_version(),
     }
     if tool_name is not None:
         body["tool_name"] = tool_name
