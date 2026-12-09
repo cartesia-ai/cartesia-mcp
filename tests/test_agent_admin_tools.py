@@ -251,36 +251,45 @@ def test_delete_knowledge_document_only_forces_when_asked(api: Api) -> None:
 
 WEBHOOK = {
     "id": "agent_webhook_1",
+    "name": "prod",
+    "url": "https://example.com/hook",
+    "disabled": False,
+    "legacy": False,
+    "agents": [],
     "created_at": "2026-11-01T00:00:00Z",
     "updated_at": "2026-11-01T00:00:00Z",
-    "url": "https://example.com/hook",
-    "display_name": "prod",
-    "secret": "s3cret",
 }
 
 
-def test_create_event_webhook_sets_unguessable_placeholder_secret(api: Api) -> None:
-    api.on("POST", "/agents/webhooks", WEBHOOK)
+def test_list_event_webhooks_shows_legacy_webhooks(api: Api) -> None:
+    legacy = {**WEBHOOK, "id": "agent_webhook_0", "legacy": True}
+    api.on("GET", "/v1/agents/webhooks", {"data": [legacy], "has_more": True, "next_page": "agent_webhook_0"})
 
-    result = agents.create_event_webhook("https://example.com/hook", display_name="prod")
-    first = _body(api)
-    agents.create_event_webhook("https://example.com/hook")
+    result = agents.list_event_webhooks(limit=1)
 
-    assert first["url"] == "https://example.com/hook"
-    assert first["display_name"] == "prod"
-    assert len(first["secret"]) >= 32
-    assert first["secret"] != _body(api)["secret"]
-    assert "secret" not in result
-    assert "placeholder secret" in result["next_step"]
+    assert _query(api) == {"limit": "1"}
+    assert result == {"data": [legacy], "has_more": True, "next_page": "agent_webhook_0"}
 
 
-def test_update_event_webhook_never_sends_secret(api: Api) -> None:
-    api.on("PATCH", "/agents/webhooks/agent_webhook_1", WEBHOOK)
+def test_get_event_webhook_uses_v1_route(api: Api) -> None:
+    api.on("GET", "/v1/agents/webhooks/agent_webhook_1", WEBHOOK)
 
-    assert agents.update_event_webhook("agent_webhook_1", "https://example.com/new") == {
-        "success": True
-    }
-    assert _body(api) == {"url": "https://example.com/new"}
+    assert agents.get_event_webhook("agent_webhook_1") == WEBHOOK
+
+
+def test_update_event_webhook_sends_only_given_fields(api: Api) -> None:
+    api.on("PATCH", "/v1/agents/webhooks/agent_webhook_1", {**WEBHOOK, "disabled": True})
+
+    result = agents.update_event_webhook("agent_webhook_1", disabled=True)
+
+    assert _body(api) == {"disabled": True}
+    assert result["disabled"] is True
+
+
+def test_delete_event_webhook_uses_v1_route(api: Api) -> None:
+    api.on("DELETE", "/v1/agents/webhooks/agent_webhook_1", None)
+
+    assert agents.delete_event_webhook("agent_webhook_1") == {"success": True}
 
 
 # Evaluation metrics

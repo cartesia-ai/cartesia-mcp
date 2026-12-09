@@ -10,7 +10,7 @@ import cartesia_mcp.server as server
 def test_all_tools_have_annotation_title_and_hint(monkeypatch):
     monkeypatch.setattr("cartesia_mcp.tool_visibility.admin_tools_available", lambda: True)
     tools = asyncio.run(server.mcp.list_tools())
-    assert len(tools) == 91
+    assert len(tools) == 90
 
     for tool in tools:
         assert tool.annotations is not None, f"{tool.name} is missing annotations"
@@ -90,7 +90,6 @@ def test_additive_tools():
         "attach_knowledge_folder",
         "attach_knowledge_document",
         "retry_knowledge_document",
-        "create_event_webhook",
         "create_agent_metric",
         "attach_agent_metric",
         "import_phone_number",
@@ -186,7 +185,6 @@ def test_all_tools_set_idempotent_and_open_world_hints():
     open_world_tools = REAL_WORLD_TOOLS | {
         "create_agent_tool",
         "update_agent_tool",
-        "create_event_webhook",
         "update_event_webhook",
         "text_to_speech",
     }
