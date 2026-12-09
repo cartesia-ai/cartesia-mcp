@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.12.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.11.0...cartesia-mcp-v1.12.0) (2026-12-09)
+
+
+### Features
+
+* add send_feedback tool for hosted feedback ([#207](https://github.com/cartesia-ai/cartesia-mcp/issues/207)) ([8c69d4c](https://github.com/cartesia-ai/cartesia-mcp/commit/8c69d4cd7aec779524ae2c4045e8115575cf3535))
+
 ## [1.11.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.10.0...cartesia-mcp-v1.11.0) (2026-12-05)
 
 
