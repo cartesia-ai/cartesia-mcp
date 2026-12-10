@@ -2,6 +2,7 @@
 
 import json
 import logging
+import socket
 
 from mcp.server.auth.provider import AuthorizationParams
 from mcp.shared.auth import OAuthClientInformationFull
@@ -302,7 +303,13 @@ def test_mcp_request_log_binds_client_info_onto_later_tool_calls(caplog):
     assert payloads[-1]["mcp_client_version"] == "1.2.3"
 
 
-def test_mcp_request_log_reads_client_info_from_stateless_tool_call(caplog):
+def test_mcp_request_log_reads_client_info_from_stateless_tool_call(
+    caplog, monkeypatch
+):
+    statsd = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    statsd.bind(("127.0.0.1", 0))
+    statsd.settimeout(1)
+    monkeypatch.setenv("DD_DOGSTATSD_URL", f"udp://127.0.0.1:{statsd.getsockname()[1]}")
     _reset_store()
     client = _client_app()
     with caplog.at_level(logging.INFO, logger="cartesia_mcp.mcp"):
@@ -332,6 +339,10 @@ def test_mcp_request_log_reads_client_info_from_stateless_tool_call(caplog):
     assert payload["tool"] == "text_to_speech"
     assert payload["mcp_client"] == "codex"
     assert payload["mcp_client_version"] == "0.9.0"
+    metric = statsd.recv(4096)
+    statsd.close()
+    assert b"mcp.tool.calls:1|c|" in metric
+    assert b"mcp_client:codex" in metric
 
 
 def test_mcp_request_log_records_tool_call(caplog):
