@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.13.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.12.0...cartesia-mcp-v1.13.0) (2026-12-10)
+
+
+### Features
+
+* add agent traffic allocation tools ([#209](https://github.com/cartesia-ai/cartesia-mcp/issues/209)) ([f73eea1](https://github.com/cartesia-ai/cartesia-mcp/commit/f73eea1b51b6090430ce05d65c3d8740f1cf5735))
+
 ## [1.12.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.11.0...cartesia-mcp-v1.12.0) (2026-12-09)
 
 
