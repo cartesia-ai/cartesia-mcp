@@ -111,6 +111,10 @@ Keep this table in sync with `@mcp.tool` registrations in `cartesia_mcp/server.p
 | `get_agent_call_logs` | Runtime log lines for one call (read only; check first when a call fails) |
 | `list_agent_versions` | List a Managed Agent's config versions |
 | `get_agent_version` | Get the config a version (or a call's `agent_version_id`) ran with |
+| `get_agent_traffic_allocation` | Get how an agent's new calls are split across its versions |
+| `list_agent_traffic_allocations` | List an agent's traffic allocation history |
+| `update_agent_traffic_allocation` | Split new calls across versions for an A/B test or rollout (confirm first) |
+| `clear_agent_traffic_allocation` | End the split so new calls use the current version |
 | `list_phone_numbers` | List phone numbers and the agent each routes inbound calls to (read only) |
 | `get_phone_number` | Get one phone number, its assigned agent, and provider (read only) |
 | `create_agent_calls` | Place real outbound calls with an agent (asks the user to confirm numbers first) |

@@ -224,6 +224,52 @@ def test_get_agent_version_path(api: Api) -> None:
     assert agents.get_agent_version("agent_1", "av_1")["id"] == "av_1"
 
 
+TRAFFIC_ALLOCATION = {
+    "id": "ta_1",
+    "agent_id": "agent_1",
+    "assignment_strategy": "sticky_by_caller",
+    "created_at": "2026-12-09T00:00:00Z",
+    "created_by": "user_1",
+    "revision": 1,
+    "targets": [
+        {"version_id": "av_1", "percentage": 90},
+        {"version_id": "av_2", "percentage": 10},
+    ],
+}
+
+
+def test_update_agent_traffic_allocation_keeps_strategy_when_omitted(api: Api) -> None:
+    api.on("PUT", "/agents/agent_1/traffic-allocation", TRAFFIC_ALLOCATION)
+
+    result = agents.update_agent_traffic_allocation(
+        "agent_1", TRAFFIC_ALLOCATION["targets"]
+    )
+
+    assert json.loads(api.last.content) == {"targets": TRAFFIC_ALLOCATION["targets"]}
+    assert result["revision"] == 1
+
+
+def test_list_agent_traffic_allocations_cursor(api: Api) -> None:
+    api.on(
+        "GET",
+        "/agents/agent_1/traffic-allocations",
+        {"data": [TRAFFIC_ALLOCATION], "has_more": True},
+    )
+
+    result = agents.list_agent_traffic_allocations("agent_1", starting_after="ta_9")
+
+    assert _query(api.last) == {"limit": "10", "starting_after": "ta_9"}
+    assert result["next_page"] == "ta_1"
+
+
+def test_get_and_clear_agent_traffic_allocation(api: Api) -> None:
+    api.on("GET", "/agents/agent_1/traffic-allocation", TRAFFIC_ALLOCATION)
+    api.on("DELETE", "/agents/agent_1/traffic-allocation", None)
+
+    assert agents.get_agent_traffic_allocation("agent_1")["id"] == "ta_1"
+    assert agents.clear_agent_traffic_allocation("agent_1") == {"success": True}
+
+
 def test_list_phone_numbers_filters_and_cursor(api: Api) -> None:
     api.on(
         "GET",
