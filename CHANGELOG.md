@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.14.1](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.14.0...cartesia-mcp-v1.14.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* surface Cartesia API errors in tool responses ([#213](https://github.com/cartesia-ai/cartesia-mcp/issues/213)) ([acffe6c](https://github.com/cartesia-ai/cartesia-mcp/commit/acffe6c06cdcc5221da9b937cd79da6de2d5b75f))
+
 ## [1.14.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.13.0...cartesia-mcp-v1.14.0) (2026-12-10)
 
 
