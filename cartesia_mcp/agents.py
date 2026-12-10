@@ -1414,8 +1414,6 @@ _PLAYGROUND_WEBHOOKS_URL = f"{PLAYGROUND_URL}/webhooks"
         Webhooks can't be created through this server. To add one, the user creates it at {_PLAYGROUND_WEBHOOKS_URL}, which shows its signing secret once.
 
         A `disabled` webhook receives no requests. Signing secrets are never returned.
-
-        To move agents off a webhook with `legacy: true`, follow https://docs.cartesia.ai/agents/webhooks#migrate-to-the-new-webhooks.
         """,
 )
 def list_event_webhooks(
