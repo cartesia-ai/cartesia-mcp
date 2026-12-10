@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.14.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.13.0...cartesia-mcp-v1.14.0) (2026-12-10)
+
+
+### Features
+
+* move event webhook tools to the v1 webhooks api and remove create_event_webhook ([f2ac7b3](https://github.com/cartesia-ai/cartesia-mcp/commit/f2ac7b3a538d078f9b37bc43d68112259fec0c0e))
+
 ## [1.13.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.12.0...cartesia-mcp-v1.13.0) (2026-12-10)
 
 
