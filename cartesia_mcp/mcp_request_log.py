@@ -163,14 +163,13 @@ class McpRequestLogMiddleware(BaseHTTPMiddleware):
 
         rpc_method: str | None = None
         tool_name: str | None = None
-        init_client = None
+        request_client = None
         if request.method == "POST":
             body = await request.body()
             rpc_method = jsonrpc_method_from_body(body)
             if rpc_method == "tools/call":
                 tool_name = jsonrpc_tool_name_from_body(body) or "other"
-            elif rpc_method == "initialize":
-                init_client = jsonrpc_client_info_from_body(body)
+            request_client = jsonrpc_client_info_from_body(body)
 
         request_session = request.headers.get(MCP_SESSION_ID_HEADER)
         credential_key = durable_host_client_key(request)
@@ -181,19 +180,23 @@ class McpRequestLogMiddleware(BaseHTTPMiddleware):
         identity = mcp_request_identity(request)
         response = await call_next(request)
 
-        if init_client is not None:
+        if rpc_method == "initialize" and request_client is not None:
             created_session = response.headers.get(MCP_SESSION_ID_HEADER)
             remember_host_client(
-                init_client,
+                request_client,
                 session_id=created_session or request_session,
                 credential_key=credential_key,
             )
-            host = init_client
+            host = request_client
         else:
-            host = bound or resolve_host_client(
-                session_id=response.headers.get(MCP_SESSION_ID_HEADER)
-                or request_session,
-                credential_key=credential_key,
+            host = (
+                request_client
+                or bound
+                or resolve_host_client(
+                    session_id=response.headers.get(MCP_SESSION_ID_HEADER)
+                    or request_session,
+                    credential_key=credential_key,
+                )
             )
 
         mcp_client = host.name if host is not None else None
