@@ -66,7 +66,7 @@ wheels = [
 
 [[package]]
 name = "cartesia"
-version = "5.4.0"
+version = "5.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
@@ -76,9 +76,9 @@ dependencies = [
     { name = "sniffio" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/bb/bd/48d38f68914d88cc5a00f073377a0670bc2c28c85696522b7ff6f411d970/cartesia-5.4.0.tar.gz", hash = "sha256:53f80aa65615ee72dcb849bad3ced148fc7bfccc1639bb5123b01925c176489c", size = 415075, upload-time = "2026-12-09T19:21:56.6Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/21/db/8fdab7950db6216adca90d3c6516681ab1321ea56c2faa8acb9d9e0c725a/cartesia-5.5.0.tar.gz", hash = "sha256:99ca267d0347c7087ae8a6c52897fc04c207f8cea83fe210f11262658eab236a", size = 415341, upload-time = "2026-12-10T00:37:39.515Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/18/e0/d038d07f931f92974f1b8d43bc9cb0cb8ed85da796913f8a45dee4dd1d3c/cartesia-5.4.0-py3-none-any.whl", hash = "sha256:f95097ce6069c0a725441cec90b601ac7718cea4b3894b9a998e702021071358", size = 360504, upload-time = "2026-12-09T19:21:58.007Z" },
+    { url = "https://files.pythonhosted.org/packages/8b/28/fcaebc24d2df9ed750a8906b83843d274e5612793c0a5ddc95111078abe5/cartesia-5.5.0-py3-none-any.whl", hash = "sha256:bc814a2c42561b205f5747fba9de32103aaf1744920674a69e05163755c99aad", size = 360910, upload-time = "2026-12-10T00:37:40.648Z" },
 ]
 
 [package.optional-dependencies]
@@ -114,7 +114,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "cartesia", extras = ["websockets"], specifier = ">=5.4.0,<6" },
+    { name = "cartesia", extras = ["websockets"], specifier = ">=5.5.0,<6" },
     { name = "cryptography", specifier = ">=44.0.0" },
     { name = "ddtrace", marker = "extra == 'hosted'", specifier = ">=4.8.2,<5" },
     { name = "httpx", specifier = ">=0.28.1" },

@@ -173,7 +173,8 @@ def get_agent(
         - `config.tools` takes ids from `create_agent_tool` or `list_agent_tools`.
         - `config.knowledge_base_folders` and `config.knowledge_base_documents`
           take ids from `list_knowledge_folders` and `list_knowledge_documents`.
-        - `config.event_webhook_id` takes an id from `list_event_webhooks`.
+        - `config.event_webhook_id` (post-call) and `config.initiation_webhook_id`
+          (pre-call, supplies dynamic variables) take ids from `list_event_webhooks`.
 
         Credentials for `config.model.custom_llm` can't be sent through this tool. If the endpoint requires credentials, get the user's OK before creating the agent without them. Its calls will fail until the user adds the credentials with `PATCH /v1/agents/{agent_id}` and their API key.
 
@@ -1408,7 +1409,7 @@ _PLAYGROUND_WEBHOOKS_URL = f"{PLAYGROUND_URL}/webhooks"
 @mcp.tool(
     annotations=_read_only_tool("List event webhooks"),
     description=f"""
-        List event webhooks, the HTTPS endpoints Cartesia sends call events to. Attach one to an agent with `config.event_webhook_id` on `create_agent` or `update_agent`.
+        List event webhooks, the HTTPS endpoints Cartesia sends call events to. Attach one to an agent on `create_agent` or `update_agent`: `config.event_webhook_id` receives `call_ended` after each call, and `config.initiation_webhook_id` supplies dynamic variables before inbound calls and outbound calls that pass none.
 
         Webhooks can't be created through this server. To add one, the user creates it at {_PLAYGROUND_WEBHOOKS_URL}, which shows its signing secret once.
 
