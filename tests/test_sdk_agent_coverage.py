@@ -11,7 +11,7 @@ from cartesia import Cartesia
 
 import cartesia_mcp.server as server
 
-LEGACY_WEBHOOKS = "Deprecated legacy route; the event webhook tools use `agents.managed_webhooks`."
+LEGACY_WEBHOOKS = "Legacy webhooks aren't supported; the event webhook tools use `agents.managed_webhooks`."
 
 SDK_TO_TOOL = {
     "agents.calls.batches.cancel": "cancel_call_batch",

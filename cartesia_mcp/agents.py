@@ -1413,9 +1413,9 @@ _PLAYGROUND_WEBHOOKS_URL = f"{PLAYGROUND_URL}/webhooks"
 
         Webhooks can't be created through this server. To add one, the user creates it at {_PLAYGROUND_WEBHOOKS_URL}, which shows its signing secret once.
 
-        A webhook with `legacy: true` was created with the older API and receives the legacy call events instead of `call_ended`. To switch to the new events, have the user create a new webhook and move agents to it.
-
         A `disabled` webhook receives no requests. Signing secrets are never returned.
+
+        To move agents off a webhook with `legacy: true`, follow https://docs.cartesia.ai/agents/webhooks#migrate-to-the-new-webhooks.
         """,
 )
 def list_event_webhooks(
@@ -1444,9 +1444,7 @@ def list_event_webhooks(
 @mcp.tool(
     annotations=_read_only_tool("Get event webhook"),
     description="""
-        Get one event webhook's URL, name, and `disabled` and `legacy` flags. The signing secret is never returned.
-
-        A `legacy` webhook receives the legacy call events instead of `call_ended` and can't be an agent's initiation webhook.
+        Get one event webhook's URL, name, `disabled` flag, and the agents that use it. The signing secret is never returned.
         """,
 )
 def get_event_webhook(

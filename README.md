@@ -150,7 +150,7 @@ Keep this table in sync with `@mcp.tool` registrations in `cartesia_mcp/server.p
 | `delete_knowledge_document` | Delete a document |
 | `retry_knowledge_document` | Reprocess a failed document |
 | `list_event_webhooks` | List call event webhooks |
-| `get_event_webhook` | Get one event webhook, including whether it is legacy or disabled |
+| `get_event_webhook` | Get one event webhook, including whether it is disabled and which agents use it |
 | `update_event_webhook` | Change a webhook's URL or name, or disable it |
 | `delete_event_webhook` | Delete an event webhook |
 | `list_agent_metrics` | List evaluation metrics |

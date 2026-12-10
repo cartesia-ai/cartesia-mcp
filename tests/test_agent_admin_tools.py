@@ -261,14 +261,13 @@ WEBHOOK = {
 }
 
 
-def test_list_event_webhooks_shows_legacy_webhooks(api: Api) -> None:
-    legacy = {**WEBHOOK, "id": "agent_webhook_0", "legacy": True}
-    api.on("GET", "/v1/agents/webhooks", {"data": [legacy], "has_more": True, "next_page": "agent_webhook_0"})
+def test_list_event_webhooks_returns_the_page(api: Api) -> None:
+    api.on("GET", "/v1/agents/webhooks", {"data": [WEBHOOK], "has_more": True, "next_page": WEBHOOK["id"]})
 
     result = agents.list_event_webhooks(limit=1)
 
     assert _query(api) == {"limit": "1"}
-    assert result == {"data": [legacy], "has_more": True, "next_page": "agent_webhook_0"}
+    assert result == {"data": [WEBHOOK], "has_more": True, "next_page": WEBHOOK["id"]}
 
 
 def test_get_event_webhook_uses_v1_route(api: Api) -> None:
