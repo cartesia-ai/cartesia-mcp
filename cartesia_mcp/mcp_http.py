@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from urllib.parse import urlparse
 
 from mcp.shared.inbound import MCP_PROTOCOL_VERSION_HEADER
+from mcp_types import CLIENT_INFO_META_KEY
 from mcp_types.version import HANDSHAKE_PROTOCOL_VERSIONS
 from starlette.requests import Request
 
@@ -100,14 +101,17 @@ def _sanitize_client_info_field(value: object) -> str | None:
 
 
 def jsonrpc_client_info_from_body(body: bytes) -> McpClientInfo | None:
-    """Host clientInfo from an initialize request. Other methods are omitted."""
+    """Host clientInfo from initialize params, or from _meta on a stateless request."""
     message = _first_jsonrpc_message(body)
-    if message is None or message.get("method") != "initialize":
+    if message is None:
         return None
     params = message.get("params")
     if not isinstance(params, dict):
         return None
-    info = params.get("clientInfo")
+    meta = params.get("_meta")
+    info = meta.get(CLIENT_INFO_META_KEY) if isinstance(meta, dict) else None
+    if info is None and message.get("method") == "initialize":
+        info = params.get("clientInfo")
     if not isinstance(info, dict):
         return None
     name = _sanitize_client_info_field(info.get("name"))
