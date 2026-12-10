@@ -50,7 +50,6 @@ CLAUDE_TOOLS = frozenset(
         "retry_knowledge_document",
         "list_event_webhooks",
         "get_event_webhook",
-        "create_event_webhook",
         "update_event_webhook",
         "delete_event_webhook",
         "list_agent_metrics",

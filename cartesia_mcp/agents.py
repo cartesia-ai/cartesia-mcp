@@ -1,6 +1,5 @@
 """Managed Agents tools: agents, calls, versions, knowledge base, webhooks, metrics, phone numbers, and batches."""
 
-import secrets
 import typing
 from pathlib import Path
 
@@ -174,7 +173,8 @@ def get_agent(
         - `config.tools` takes ids from `create_agent_tool` or `list_agent_tools`.
         - `config.knowledge_base_folders` and `config.knowledge_base_documents`
           take ids from `list_knowledge_folders` and `list_knowledge_documents`.
-        - `config.event_webhook_id` takes an id from `list_event_webhooks`.
+        - `config.event_webhook_id` (post-call) and `config.initiation_webhook_id`
+          (pre-call, supplies dynamic variables) take ids from `list_event_webhooks`.
 
         Credentials for `config.model.custom_llm` can't be sent through this tool. If the endpoint requires credentials, get the user's OK before creating the agent without them. Its calls will fail until the user adds the credentials with `PATCH /v1/agents/{agent_id}` and their API key.
 
@@ -1403,12 +1403,17 @@ def retry_knowledge_document(
 # ---------------------------------------------------------------------------
 
 
+_PLAYGROUND_WEBHOOKS_URL = f"{PLAYGROUND_URL}/webhooks"
+
+
 @mcp.tool(
     annotations=_read_only_tool("List event webhooks"),
-    description="""
-        List event webhooks: HTTPS endpoints Cartesia POSTs call events to. Attach
-        one to an agent with `config.event_webhook_id` on `create_agent` or
-        `update_agent`. Secrets are write-only and never returned.
+    description=f"""
+        List event webhooks, the HTTPS endpoints Cartesia sends call events to. Attach one to an agent on `create_agent` or `update_agent`: `config.event_webhook_id` receives `call_ended` after each call, and `config.initiation_webhook_id` supplies dynamic variables before inbound calls and outbound calls that pass none.
+
+        Webhooks can't be created through this server. To add one, the user creates it at {_PLAYGROUND_WEBHOOKS_URL}, which shows its signing secret once.
+
+        A `disabled` webhook receives no requests. Signing secrets are never returned.
         """,
 )
 def list_event_webhooks(
@@ -1425,8 +1430,8 @@ def list_event_webhooks(
         Field(description="Cursor: webhook ID to end before (previous page)."),
     ] = None,
 ) -> dict[str, typing.Any]:
-    return sdk_page_to_result(
-        _api_client().agents.webhooks.list(
+    return list_response_to_result(
+        _api_client().agents.managed_webhooks.list(
             limit=_or_omit(limit),
             starting_after=_or_omit(starting_after),
             ending_before=_or_omit(ending_before),
@@ -1436,7 +1441,9 @@ def list_event_webhooks(
 
 @mcp.tool(
     annotations=_read_only_tool("Get event webhook"),
-    description="Get one event webhook's URL and name. The secret is never returned.",
+    description="""
+        Get one event webhook's URL, name, `disabled` flag, and the agents that use it. The signing secret is never returned.
+        """,
 )
 def get_event_webhook(
     webhook_id: typing.Annotated[
@@ -1444,46 +1451,17 @@ def get_event_webhook(
         Field(min_length=1, description="Webhook ID from `list_event_webhooks`."),
     ],
 ) -> dict[str, typing.Any]:
-    return _api_client().agents.webhooks.retrieve(webhook_id).to_dict(mode="json")
-
-
-_PLAYGROUND_AGENTS_URL = f"{PLAYGROUND_URL}/agents"
-
-
-@mcp.tool(
-    annotations=_additive_tool("Create event webhook", open_world=True),
-    description=f"""
-        Create an event webhook. Cartesia sends call events to `url`. Attach the returned `id` to an agent with `config.event_webhook_id`.
-
-        Secrets can't be sent through this tool, so the webhook starts with a placeholder secret. Tell the user to replace it with their own as soon as possible, in the agent's webhook settings at {_PLAYGROUND_AGENTS_URL}.
-        """,
-)
-def create_event_webhook(
-    url: typing.Annotated[
-        str, Field(min_length=1, description="HTTPS endpoint to receive events.")
-    ],
-    display_name: typing.Annotated[
-        typing.Optional[str],
-        Field(description="Name to identify the webhook."),
-    ] = None,
-) -> dict[str, typing.Any]:
-    created = _api_client().agents.webhooks.create(
-        url=url, secret=secrets.token_urlsafe(32), display_name=_or_omit(display_name)
-    )
-    result = created.to_dict(mode="json")
-    result.pop("secret", None)
-    result["next_step"] = (
-        f"Replace the placeholder secret with your own at {_PLAYGROUND_AGENTS_URL}."
-    )
-    return result
+    return _api_client().agents.managed_webhooks.retrieve(webhook_id).to_dict(mode="json")
 
 
 @mcp.tool(
     annotations=_destructive_tool("Update event webhook", open_world=True),
     description=f"""
-        Change an event webhook's URL or name. `url` is required even when unchanged. Agents using this webhook start sending events to the new URL right away, so confirm the change with the user.
+        Change an event webhook's name, URL, or disabled state. Send only the fields to change.
 
-        Secrets can't be changed through this tool. The user sets theirs in the agent's webhook settings at {_PLAYGROUND_AGENTS_URL}.
+        Every agent using this webhook picks up the change right away, so confirm it with the user. A disabled webhook receives no requests.
+
+        The signing secret can't be changed. To rotate it, have the user create a new webhook at {_PLAYGROUND_WEBHOOKS_URL}, then move agents to it.
         """,
 )
 def update_event_webhook(
@@ -1491,27 +1469,37 @@ def update_event_webhook(
         str,
         Field(min_length=1, description="Webhook ID from `list_event_webhooks`."),
     ],
-    url: typing.Annotated[
-        str, Field(min_length=1, description="HTTPS endpoint to receive events.")
-    ],
-    display_name: typing.Annotated[
+    name: typing.Annotated[
         typing.Optional[str],
-        Field(description="New name."),
+        Field(max_length=64, description="New name. An empty string clears it."),
+    ] = None,
+    url: typing.Annotated[
+        typing.Optional[str],
+        Field(min_length=1, description="New public HTTPS endpoint on port 443."),
+    ] = None,
+    disabled: typing.Annotated[
+        typing.Optional[bool],
+        Field(description="True to stop sending requests, false to resume."),
     ] = None,
 ) -> dict[str, typing.Any]:
-    _api_client().agents.webhooks.update(
-        webhook_id,
-        url=url,
-        display_name=_or_omit(display_name),
+    return (
+        _api_client()
+        .agents.managed_webhooks.update(
+            webhook_id,
+            name=_or_omit(name),
+            url=_or_omit(url),
+            disabled=_or_omit(disabled),
+        )
+        .to_dict(mode="json")
     )
-    return {"success": True}
 
 
 @mcp.tool(
     annotations=_destructive_tool("Delete event webhook"),
     description="""
-        Permanently delete an event webhook. Confirm its name and URL with the
-        user first, since agents using it stop sending events.
+        Permanently delete an event webhook. Confirm its name and URL with the user first.
+
+        The API refuses while a managed agent's current version uses the webhook. Remove it from those agents with `update_agent` first.
         """,
 )
 def delete_event_webhook(
@@ -1520,7 +1508,7 @@ def delete_event_webhook(
         Field(min_length=1, description="Webhook ID from `list_event_webhooks`."),
     ],
 ) -> dict[str, typing.Any]:
-    _api_client().agents.webhooks.delete(webhook_id)
+    _api_client().agents.managed_webhooks.delete(webhook_id)
     return {"success": True}
 
 

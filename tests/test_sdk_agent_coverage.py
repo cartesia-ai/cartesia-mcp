@@ -11,6 +11,8 @@ from cartesia import Cartesia
 
 import cartesia_mcp.server as server
 
+LEGACY_WEBHOOKS = "Legacy webhooks aren't supported; the event webhook tools use `agents.managed_webhooks`."
+
 SDK_TO_TOOL = {
     "agents.calls.batches.cancel": "cancel_call_batch",
     "agents.calls.batches.create": "create_call_batch",
@@ -37,6 +39,10 @@ SDK_TO_TOOL = {
     "agents.knowledge_base.folders.retrieve": "get_knowledge_folder",
     "agents.knowledge_base.folders.update": "update_knowledge_folder",
     "agents.list": "list_agents",
+    "agents.managed_webhooks.delete": "delete_event_webhook",
+    "agents.managed_webhooks.list": "list_event_webhooks",
+    "agents.managed_webhooks.retrieve": "get_event_webhook",
+    "agents.managed_webhooks.update": "update_event_webhook",
     "agents.metrics.add_to_agent": "attach_agent_metric",
     "agents.metrics.create": "create_agent_metric",
     "agents.metrics.delete": "delete_agent_metric",
@@ -70,11 +76,6 @@ SDK_TO_TOOL = {
     "agents.traffic_allocations.list": "list_agent_traffic_allocations",
     "agents.traffic_allocations.update": "update_agent_traffic_allocation",
     "agents.traffic_allocations.clear": "clear_agent_traffic_allocation",
-    "agents.webhooks.create": "create_event_webhook",
-    "agents.webhooks.delete": "delete_event_webhook",
-    "agents.webhooks.list": "list_event_webhooks",
-    "agents.webhooks.retrieve": "get_event_webhook",
-    "agents.webhooks.update": "update_event_webhook",
     "usage.agents.retrieve": "get_agent_usage",
 }
 
@@ -82,14 +83,15 @@ OUT_OF_SCOPE = {
     "agents.calls.download_audio": "Call audio is binary WAV; this server does not proxy recordings.",
     "agents.knowledge_base.documents.create": "Single-document create; `create_knowledge_documents` covers one or many.",
     "agents.phone_numbers.providers.create": "Linking needs the provider's credentials, which belong in the Playground, not a tool call.",
-    "agents.managed_webhooks.create": "Same /agents/webhooks endpoints as `agents.webhooks`, which the event webhook tools cover.",
-    "agents.managed_webhooks.delete": "Same /agents/webhooks endpoints as `agents.webhooks`, which the event webhook tools cover.",
-    "agents.managed_webhooks.list": "Same /agents/webhooks endpoints as `agents.webhooks`, which the event webhook tools cover.",
-    "agents.managed_webhooks.retrieve": "Same /agents/webhooks endpoints as `agents.webhooks`, which the event webhook tools cover.",
-    "agents.managed_webhooks.update": "Same /agents/webhooks endpoints as `agents.webhooks`, which the event webhook tools cover.",
+    "agents.managed_webhooks.create": "Create returns the signing secret, so users create webhooks in the Playground.",
     "agents.models.retrieve": "Single-model lookup; `list_agent_models` returns the catalog.",
     "agents.sessions.create_webrtc": "A coding agent cannot join a live WebRTC session.",
     "agents.sessions.create_websocket": "A coding agent cannot join a live WebSocket session.",
+    "agents.webhooks.create": LEGACY_WEBHOOKS,
+    "agents.webhooks.delete": LEGACY_WEBHOOKS,
+    "agents.webhooks.list": LEGACY_WEBHOOKS,
+    "agents.webhooks.retrieve": LEGACY_WEBHOOKS,
+    "agents.webhooks.update": LEGACY_WEBHOOKS,
 }
 
 

@@ -406,6 +406,24 @@ def test_detach_knowledge_document_sends_the_remaining_ids(api: Api) -> None:
     }
 
 
+def test_update_agent_sends_webhook_ids_through_the_tool(api: Api) -> None:
+    api.on("PATCH", "/v1/agents/agent_1", AGENT)
+
+    asyncio.run(
+        server.mcp.call_tool(
+            "update_agent",
+            {
+                "agent_id": "agent_1",
+                "config": {"event_webhook_id": "wh_post", "initiation_webhook_id": "wh_pre"},
+            },
+        )
+    )
+
+    assert json.loads(api.last.content) == {
+        "config": {"event_webhook_id": "wh_post", "initiation_webhook_id": "wh_pre"},
+    }
+
+
 def test_update_agent_requires_a_change(api: Api) -> None:
     with pytest.raises(ValueError, match="at least one"):
         agents.update_agent("agent_1")
