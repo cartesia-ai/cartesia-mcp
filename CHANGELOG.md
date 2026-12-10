@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.14.2](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.14.1...cartesia-mcp-v1.14.2) (2026-12-10)
+
+
+### Bug Fixes
+
+* attribute stateless MCP clients in hosted request logs ([#215](https://github.com/cartesia-ai/cartesia-mcp/issues/215)) ([cfbfce5](https://github.com/cartesia-ai/cartesia-mcp/commit/cfbfce5f5c0c18e1dce69c286c51c458988e500f))
+
 ## [1.14.1](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.14.0...cartesia-mcp-v1.14.1) (2026-12-10)
 
 
