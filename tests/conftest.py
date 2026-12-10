@@ -26,18 +26,19 @@ class Api:
 
     def __init__(self) -> None:
         self.requests: list[httpx.Request] = []
-        self.routes: dict[tuple[str, str], Handler] = {}
+        self.routes: dict[tuple[str, str], tuple[int, Handler]] = {}
 
-    def on(self, method: str, path: str, body: typing.Any) -> None:
-        self.routes[(method, path)] = lambda _request: body
+    def on(self, method: str, path: str, body: typing.Any, status: int = 200) -> None:
+        self.routes[(method, path)] = (status, lambda _request: body)
 
     def _handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
-        handler = self.routes.get((request.method, request.url.raw_path.decode().split("?")[0]))
-        if handler is None:
+        route = self.routes.get((request.method, request.url.raw_path.decode().split("?")[0]))
+        if route is None:
             return httpx.Response(404, json={"error": "not found"})
+        status, handler = route
         body = handler(request)
-        return httpx.Response(204) if body is None else httpx.Response(200, json=body)
+        return httpx.Response(204) if body is None else httpx.Response(status, json=body)
 
     @property
     def last(self) -> httpx.Request:

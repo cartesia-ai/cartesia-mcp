@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import functools
 import inspect
+import json
+from collections.abc import Callable
 from typing import Any
 
+from cartesia import APIConnectionError, APIStatusError
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import Icon, ToolAnnotations
 from mcp.types import Tool as MCPTool
 
@@ -14,6 +19,46 @@ from cartesia_mcp.tool_visibility import is_tool_visible
 
 # A basic auth `password` is an object holding a `secret_value`, so only strings are dropped.
 _SECRET_FIELDS = frozenset({"secret_value", "password"})
+
+_FIXED_STATUS_MESSAGES = {
+    401: "The Cartesia API key is invalid. Do not retry; ask the user to check their API key.",
+    403: "The Cartesia API key lacks permission for this request. Do not retry; tell the user.",
+    429: "Rate limited by the Cartesia API. Wait, then retry.",
+}
+
+_SERVER_ERROR_MESSAGE = "Cartesia API error, not caused by your input. Retry once."
+
+_CONNECTION_ERROR_MESSAGE = "Could not reach the Cartesia API. If this tool creates or changes something, it may have succeeded: check before retrying."
+
+
+def _api_status_error_message(exc: APIStatusError) -> str:
+    """Only the status and named API body fields go out, never the request or headers."""
+    body = exc.body if isinstance(exc.body, dict) else {}
+    status = exc.status_code
+    if status in _FIXED_STATUS_MESSAGES or status >= 500:
+        error = {
+            "status": status,
+            "message": _FIXED_STATUS_MESSAGES.get(status, _SERVER_ERROR_MESSAGE),
+        }
+        api_fields = ("request_id",)
+    else:
+        error = {"status": status}
+        api_fields = ("title", "message", "error_code", "request_id")
+    error.update((key, body[key]) for key in api_fields if body.get(key))
+    return json.dumps(error, ensure_ascii=False)
+
+
+def _api_errors_as_tool_errors(fn: Callable[..., Any]) -> Callable[..., Any]:
+    @functools.wraps(fn)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        try:
+            return fn(*args, **kwargs)
+        except APIStatusError as exc:
+            raise ToolError(_api_status_error_message(exc)) from exc
+        except APIConnectionError as exc:
+            raise ToolError(_CONNECTION_ERROR_MESSAGE) from exc
+
+    return wrapper
 
 
 def compact_output_schema(schema: Any, *, keep_enums: bool = False) -> Any:
@@ -110,7 +155,7 @@ class CartesiaMCP(MCPServer):
     ) -> None:
         # Sync SDK tools must not block uvicorn's event loop (Render /health).
         super().add_tool(
-            offload_sync_callable(fn),
+            offload_sync_callable(_api_errors_as_tool_errors(fn)),
             name=name,
             title=title,
             description=inspect.cleandoc(description) if description else description,
