@@ -95,6 +95,8 @@ Keep this table in sync with `@mcp.tool` registrations in `cartesia_mcp/server.p
 | `send_feedback` | For agents to report a problem with this MCP server (bug, usability, feature request). Stored by the hosted server only; a local server does nothing |
 | `list_agents` | List Managed Agents (search by name) |
 | `get_agent` | Get an agent's current config and a Playground link to try it |
+| `preview_agent_draft` | Open an in-chat browser call preview for a Managed Agent with optional unpublished edits |
+| `start_agent_draft_preview` | App-only. Start the browser call when the user chooses Preview |
 | `create_agent` | Create a Managed Agent from instructions, model, voice, and system tools; returns a Playground link |
 | `update_agent` | Change an agent's name, description, or config (config changes publish a new version) |
 | `delete_agent` | Permanently delete a Managed Agent |
