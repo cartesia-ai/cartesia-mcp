@@ -46,6 +46,10 @@ SERVER_INSTRUCTIONS = f"""\
 Cartesia speech (text to speech, speech to text, voices) and Managed Agents \
 (hosted voice agents).
 
+Before building, testing or debugging an agent, or writing code against \
+Cartesia's APIs, check `list_skills` for a matching guide, unless you already \
+have Cartesia's skills from a plugin.
+
 {_AGENTS_GUIDE}"""
 
 CLAUDE_SERVER_INSTRUCTIONS = f"""\
