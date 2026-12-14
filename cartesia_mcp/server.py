@@ -27,11 +27,11 @@ from cartesia.types import (
     VoiceAccent,
     VoiceMetadata,
 )
-from cartesia.types.shared.word_timestamps import WordTimestamps
 from cartesia.types.stt_transcribe_response import Word as SttWord
 from cartesia.types.tts_generate_params import OutputFormat
 from mcp.server.apps import client_supports_apps
 from mcp.server.mcpserver import Context
+from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
 from cartesia_mcp import (
@@ -130,18 +130,6 @@ def _merge_extra_body(
         sdk_kwargs["extra_body"] = extra_fields
 
 
-def _stt_words_from_timestamps(
-    word_timestamp_groups: typing.Optional[typing.Sequence[WordTimestamps]],
-) -> typing.Optional[typing.List[SttWord]]:
-    if not word_timestamp_groups:
-        return None
-    words: list[SttWord] = []
-    for group in word_timestamp_groups:
-        for word, start, end in zip(group.words, group.start, group.end):
-            words.append(SttWord(word=word, start=start, end=end))
-    return words or None
-
-
 def _wants_word_timestamps(
     timestamp_granularities: typing.Optional[typing.Sequence[typing.Literal["word"]]],
 ) -> bool:
@@ -167,7 +155,7 @@ def _resolve_tts_output_dest(
     if not path:
         return None
     if _is_hosted:
-        raise ValueError(
+        raise ToolError(
             "output_path is only supported with the local Cartesia MCP server "
             "(stdio / uvx). On hosted MCP (mcp.cartesia.ai), omit output_path and "
             "use file_id / download_url, or run the local server to write into "
@@ -178,13 +166,13 @@ def _resolve_tts_output_dest(
         dest = Path.cwd() / dest
     dest = dest.resolve()
     if dest.exists() and dest.is_dir():
-        raise ValueError(
+        raise ToolError(
             f"output_path '{path}' is a directory; pass a file path "
             f"(for example '{dest / f'audio.{extension}'}')."
         )
     dest.parent.mkdir(parents=True, exist_ok=True)
     if not os.access(dest.parent, os.W_OK):
-        raise ValueError(f"Cannot write to directory {dest.parent}")
+        raise ToolError(f"Cannot write to directory {dest.parent}")
     return dest
 
 
@@ -367,7 +355,7 @@ def _resolve_audio_input(
     path = file_path.strip() if isinstance(file_path, str) else ""
     cloud_id = file_id.strip() if isinstance(file_id, str) else ""
     if path and cloud_id:
-        raise ValueError("Pass file_id or file_path, not both.")
+        raise ToolError("Pass file_id or file_path, not both.")
     if cloud_id:
         output_path, _filename = _cloud_file_on_disk(cloud_id)
         return str(output_path)
@@ -376,20 +364,20 @@ def _resolve_audio_input(
         if _is_hosted:
             _log_hosted_file_path(tool or "other", resolved)
         if _is_hosted and not _is_hosted_output_file(resolved):
-            raise ValueError(
+            raise ToolError(
                 f"Path '{path}' was not found on the MCP server. When using the "
                 "hosted Cartesia MCP server (mcp.cartesia.ai), pass file_id from "
                 "text_to_speech or download_file — a path on your computer is not "
                 "visible to this server."
             )
         if not resolved.exists():
-            raise ValueError(
+            raise ToolError(
                 f"Local file '{path}' does not exist on this MCP server."
             )
         if not resolved.is_file():
-            raise ValueError(f"'{path}' is not a file.")
+            raise ToolError(f"'{path}' is not a file.")
         return str(resolved.resolve())
-    raise ValueError(
+    raise ToolError(
         "Pass file_id (a Cartesia cloud file) or file_path "
         "(an absolute path on this MCP server)."
     )
@@ -1061,7 +1049,7 @@ def _speech_to_text_stream_manual_finalize(
                 if event.is_final:
                     full_text += event.text
                     if _wants_word_timestamps(timestamp_granularities) and event.words:
-                        words = _stt_words_from_timestamps(event.words)
+                        words = list(event.words)
                 if event.duration is not None:
                     duration = event.duration
                 if event.language is not None:
@@ -1354,7 +1342,7 @@ def update_pronunciation_dict(
     ] = None,
 ) -> dict[str, typing.Any]:
     if name is None and items is None:
-        raise ValueError("At least one of `name` or `items` must be provided.")
+        raise ToolError("At least one of `name` or `items` must be provided.")
     kwargs: dict[str, typing.Any] = {}
     if name is not None:
         kwargs["name"] = name

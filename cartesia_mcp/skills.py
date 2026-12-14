@@ -7,6 +7,7 @@ import functools
 import typing
 from pathlib import Path
 
+from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
 from cartesia_mcp.mcp_app import _read_only_tool, mcp
@@ -41,7 +42,7 @@ def _load_skills() -> dict[str, dict[str, str]]:
         for skill_md in sorted(SKILLS_DIR.glob("*/SKILL.md"))
     }
     if not skills:
-        raise ValueError(
+        raise ToolError(
             f"Cartesia's skills aren't bundled in this build of the server. Read them at {SKILLS_REPO_URL} "
             "instead (each skill is a folder with a SKILL.md). Server developers: run scripts/fetch_skills.py."
         )
@@ -87,7 +88,7 @@ def get_skill(
 ) -> str:
     files = _load_skills().get(skill)
     if files is None:
-        raise ValueError(f"Unknown skill: {skill}. Call list_skills for the names.")
+        raise ToolError(f"Unknown skill: {skill}. Call list_skills for the names.")
     if path not in files:
-        raise ValueError(f"{skill} has no file {path}. Its files: {', '.join(sorted(files))}")
+        raise ToolError(f"{skill} has no file {path}. Its files: {', '.join(sorted(files))}")
     return files[path]

@@ -3,20 +3,9 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import MagicMock, mock_open, patch
 
-from cartesia.types.shared.word_timestamps import WordTimestamps
-from cartesia.types.stt_transcribe_response import Word as SttWord
+from cartesia.types.stt_word import STTWord
 
 import cartesia_mcp.server as server
-
-
-def test_stt_words_from_timestamps_flattens_word_timestamps() -> None:
-    words = server._stt_words_from_timestamps(
-        [WordTimestamps(words=["hello", "world"], start=[0.0, 0.5], end=[0.4, 1.0])]
-    )
-    assert words == [
-        SttWord(word="hello", start=0.0, end=0.4),
-        SttWord(word="world", start=0.5, end=1.0),
-    ]
 
 
 @patch("cartesia_mcp.mcp_app.client")
@@ -131,9 +120,7 @@ def test_speech_to_text_stream_word_timestamps_use_manual_finalize(
                 text="hello",
                 duration=1.2,
                 language="en",
-                words=[
-                    WordTimestamps(words=["hello"], start=[0.0], end=[0.5]),
-                ],
+                words=[STTWord(word="hello", start=0.0, end=0.5)],
             )
         ]
     )
@@ -152,7 +139,7 @@ def test_speech_to_text_stream_word_timestamps_use_manual_finalize(
 
     assert result.text == "hello"
     assert result.duration == 1.2
-    assert result.words == [SttWord(word="hello", start=0.0, end=0.5)]
+    assert result.words == [STTWord(word="hello", start=0.0, end=0.5)]
     mock_client.stt.manual_finalize.websocket.assert_called_once()
     websocket_kwargs = mock_client.stt.manual_finalize.websocket.call_args.kwargs
     assert websocket_kwargs["extra_query"] == {"timestamp_granularities[]": "word"}
