@@ -24,13 +24,18 @@ def main() -> None:
         data = response.read()
     shutil.rmtree(DEST, ignore_errors=True)
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
+        members = []
         for member in tar.getmembers():
             # Members are named "skills-<ref>/skills/<skill>/<path>".
             parts = member.name.split("/", 2)
             if member.isfile() and len(parts) == 3 and parts[1] == "skills":
-                target = DEST / parts[2]
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(tar.extractfile(member).read())  # type: ignore[union-attr]
+                member.name = parts[2]
+                members.append(member)
+        # Skills are served as tool text, so every file must be markdown.
+        if others := [m.name for m in members if not m.name.endswith(".md")]:
+            sys.exit(f"Skills may only contain .md files, found: {', '.join(others)}")
+        # The "data" filter refuses paths that leave DEST, links and unsafe permissions.
+        tar.extractall(DEST, members=members, filter="data")
     count = len(list(DEST.glob("*/SKILL.md")))
     if not count:
         sys.exit(f"No skills found under skills/ in cartesia-ai/skills at {SKILLS_REF}")
