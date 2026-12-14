@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.15.1](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.15.0...cartesia-mcp-v1.15.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* return bad tool inputs as tool errors and fix STT word timestamps ([#221](https://github.com/cartesia-ai/cartesia-mcp/issues/221)) ([1126d3f](https://github.com/cartesia-ai/cartesia-mcp/commit/1126d3f24477251398ccaa87a31b3618c66cdf2d))
+
 ## [1.15.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.14.2...cartesia-mcp-v1.15.0) (2026-12-14)
 
 
