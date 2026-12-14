@@ -1,5 +1,9 @@
 """Tests for hosted mode configuration."""
 
+import json
+import logging
+
+import uvicorn
 from starlette.applications import Starlette
 from starlette.routing import Route
 from starlette.testclient import TestClient
@@ -11,6 +15,7 @@ from cartesia_mcp.hosted import (
     hosted_streamable_http_kwargs,
     mcp_resource_url,
     openai_apps_challenge,
+    run_hosted,
     server_public_url,
 )
 from cartesia_mcp.mcpserver import CartesiaMCP
@@ -93,3 +98,29 @@ def test_openai_apps_challenge_returns_plain_token(monkeypatch):
     assert response.status_code == 200
     assert response.text == "challenge-token-abc"
     assert "text/plain" in response.headers["content-type"]
+
+
+def test_run_hosted_logs_one_json_object_per_record(monkeypatch, capsys):
+    monkeypatch.delenv("MCP_HOSTED", raising=False)
+    monkeypatch.setattr(uvicorn, "run", lambda *args, **kwargs: None)
+    root = logging.getLogger()
+    saved = (root.handlers[:], root.level)
+    try:
+        run_hosted(CartesiaMCP("test-logging"))
+        fields = {"event": "mcp_request", "user_agent": "x" * 200}
+        logger = logging.getLogger("cartesia_mcp.mcp")
+        logger.info(json.dumps(fields))
+        logger.warning("plain text")
+    finally:
+        root.handlers[:], root.level = saved
+    lines = capsys.readouterr().err.splitlines()
+    assert json.loads(lines[-2]) == {
+        **fields,
+        "level": "INFO",
+        "logger": "cartesia_mcp.mcp",
+    }
+    assert json.loads(lines[-1]) == {
+        "message": "plain text",
+        "level": "WARNING",
+        "logger": "cartesia_mcp.mcp",
+    }
