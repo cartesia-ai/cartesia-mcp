@@ -44,6 +44,9 @@ jobs:
       - name: Install dependencies
         run: uv sync --dev
 
+      - name: Fetch skills
+        run: python3 scripts/fetch_skills.py
+
       - name: Run pytest
         run: uv run pytest
 
@@ -93,8 +96,14 @@ jobs:
       - name: Install dependencies
         run: uv sync --dev
 
+      - name: Fetch skills
+        run: python3 scripts/fetch_skills.py
+
       - name: Build wheel
         run: uv build --wheel
+
+      - name: Check wheel bundles skills
+        run: unzip -l dist/*.whl | grep -q 'cartesia_mcp/skills/.*/SKILL.md'
 
       - name: Run built wheel over stdio
         working-directory: ${{ runner.temp }}

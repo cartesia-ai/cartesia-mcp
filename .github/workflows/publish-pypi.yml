@@ -23,6 +23,9 @@ jobs:
         with:
           enable-cache: true
 
+      - name: Fetch skills
+        run: python3 scripts/fetch_skills.py
+
       - name: Build package
         run: uv build
 

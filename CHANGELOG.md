@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.15.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.14.2...cartesia-mcp-v1.15.0) (2026-12-14)
+
+
+### Features
+
+* serve cartesia skills through list_skills and get_skill tools ([#217](https://github.com/cartesia-ai/cartesia-mcp/issues/217)) ([2fd7513](https://github.com/cartesia-ai/cartesia-mcp/commit/2fd751317f1919d9e9069ce48baa2f89dce853d6))
+
 ## [1.14.2](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.14.1...cartesia-mcp-v1.14.2) (2026-12-10)
 
 
