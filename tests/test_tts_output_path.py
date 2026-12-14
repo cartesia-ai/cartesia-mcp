@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from mcp.server.mcpserver.exceptions import ToolError
 
 import cartesia_mcp.server as server
 
@@ -68,7 +69,7 @@ def test_text_to_speech_output_path_rejected_on_hosted(
 ) -> None:
     monkeypatch.setattr(server, "_is_hosted", True)
 
-    with pytest.raises(ValueError, match="local Cartesia MCP"):
+    with pytest.raises(ToolError, match="local Cartesia MCP"):
         server.text_to_speech(
             transcript="Hello",
             voice_id="voice_abc",
@@ -85,7 +86,7 @@ def test_text_to_speech_output_path_rejects_directory(
     mock_client: MagicMock,
     tmp_path: Path,
 ) -> None:
-    with pytest.raises(ValueError, match="directory"):
+    with pytest.raises(ToolError, match="directory"):
         server.text_to_speech(
             transcript="Hello",
             voice_id="voice_abc",

@@ -13,6 +13,7 @@ from pathlib import Path
 
 from cartesia.pagination import SyncCursorIDPage
 from cartesia.types import OutputFormatContainer, STTEncoding, Voice
+from mcp.server.mcpserver.exceptions import ToolError
 
 from cartesia_mcp.custom_types import (
     ListPronunciationDictsResult,
@@ -225,7 +226,7 @@ def _wav_encoding(sample_width: int) -> STTEncoding:
         return "pcm_s16le"
     if sample_width == 4:
         return "pcm_s32le"
-    raise ValueError(
+    raise ToolError(
         f"Unsupported WAV sample width {sample_width} bytes (expected 2 or 4)."
     )
 
@@ -245,9 +246,9 @@ def _read_pcm_chunks(file_path: str, *, encoding: STTEncoding, sample_rate: int)
 def _read_wav_chunks(file_path: str) -> tuple[STTEncoding, int, typing.Iterator[bytes]]:
     with wave.open(file_path, "rb") as wf:
         if wf.getnchannels() != 1:
-            raise ValueError(f"WAV must be mono, got {wf.getnchannels()} channels.")
+            raise ToolError(f"WAV must be mono, got {wf.getnchannels()} channels.")
         if wf.getcomptype() != "NONE":
-            raise ValueError(f"WAV must be uncompressed PCM, got {wf.getcomptype()!r}.")
+            raise ToolError(f"WAV must be uncompressed PCM, got {wf.getcomptype()!r}.")
         encoding = _wav_encoding(wf.getsampwidth())
         sample_rate = wf.getframerate()
         frames_per_chunk = max(sample_rate // 10, 1)
@@ -276,12 +277,12 @@ def iter_stt_audio_chunks(
 
     if encoding is not None and sample_rate is not None:
         if encoding not in _BYTES_PER_SAMPLE:
-            raise ValueError(f"Unsupported encoding {encoding!r}.")
+            raise ToolError(f"Unsupported encoding {encoding!r}.")
         return encoding, sample_rate, _read_pcm_chunks(
             file_path, encoding=encoding, sample_rate=sample_rate
         )
 
-    raise ValueError(
+    raise ToolError(
         "Streaming STT requires a mono PCM WAV file, or raw PCM with encoding and sample_rate set."
     )
 

@@ -8,16 +8,17 @@ from pathlib import Path
 from unittest.mock import MagicMock, mock_open, patch
 
 import pytest
+from mcp.server.mcpserver.exceptions import ToolError
 
 import cartesia_mcp.server as server
 
 
 def test_resolve_audio_input_requires_exactly_one() -> None:
-    with pytest.raises(ValueError, match="file_id"):
+    with pytest.raises(ToolError, match="file_id"):
         server._resolve_audio_input(None, None)
-    with pytest.raises(ValueError, match="not both"):
+    with pytest.raises(ToolError, match="not both"):
         server._resolve_audio_input("/tmp/clip.mp3", "file_abc")
-    with pytest.raises(ValueError, match="file_id"):
+    with pytest.raises(ToolError, match="file_id"):
         server._resolve_audio_input("  ", "  ")
 
 
@@ -34,18 +35,18 @@ def test_resolve_audio_input_keeps_server_path(tmp_path: Path) -> None:
 
 
 def test_resolve_audio_input_missing_local_path() -> None:
-    with pytest.raises(ValueError, match="does not exist"):
+    with pytest.raises(ToolError, match="does not exist"):
         server._resolve_audio_input("/no/such/clip.mp3", None)
 
 
 def test_resolve_audio_input_missing_path_on_hosted(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(server, "_is_hosted", True)
-    with pytest.raises(ValueError, match="file_id"):
+    with pytest.raises(ToolError, match="file_id"):
         server._resolve_audio_input("/Users/dev/Desktop/clip.mp3", None)
 
 
 def test_resolve_audio_input_rejects_directory(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="not a file"):
+    with pytest.raises(ToolError, match="not a file"):
         server._resolve_audio_input(str(tmp_path), None)
 
 
@@ -119,9 +120,9 @@ def test_resolve_audio_input_hosted_rejects_another_callers_file(
     clip = alice_dir / "download_private_1234abcd.wav"
     clip.write_bytes(b"alice audio")
     _hosted_as(monkeypatch, tmp_path, "sk_car_mallory")
-    with pytest.raises(ValueError, match="file_id"):
+    with pytest.raises(ToolError, match="file_id"):
         server._resolve_audio_input(str(clip), None)
-    with pytest.raises(ValueError, match="file_id"):
+    with pytest.raises(ToolError, match="file_id"):
         server._resolve_audio_input(
             str(Path(server._caller_output_directory()) / ".." / alice_dir.name / clip.name),
             None,
@@ -142,7 +143,7 @@ def test_resolve_audio_input_hosted_rejects_another_callers_file_via_proc_fd(
     clip.write_bytes(b"alice audio")
     with open(clip, "rb") as open_clip:
         _hosted_as(monkeypatch, tmp_path, "sk_car_mallory")
-        with pytest.raises(ValueError, match="file_id"):
+        with pytest.raises(ToolError, match="file_id"):
             server._resolve_audio_input(f"/proc/self/fd/{open_clip.fileno()}", None)
 
 
@@ -153,7 +154,7 @@ def test_resolve_audio_input_hosted_rejects_shared_root_file(
     _hosted_as(monkeypatch, tmp_path, "sk_car_mallory")
     legacy = tmp_path / "text_to_speech_2026-11-14_00-00-00_deadbeef.wav"
     legacy.write_bytes(b"audio")
-    with pytest.raises(ValueError, match="file_id"):
+    with pytest.raises(ToolError, match="file_id"):
         server._resolve_audio_input(str(legacy), None)
 
 
@@ -167,7 +168,7 @@ def test_hosted_writes_land_in_caller_directory(
     assert server._resolve_audio_input(str(written), None) == str(written.resolve())
 
     _hosted_as(monkeypatch, tmp_path, "sk_car_mallory")
-    with pytest.raises(ValueError, match="file_id"):
+    with pytest.raises(ToolError, match="file_id"):
         server._resolve_audio_input(str(written), None)
 
 
@@ -176,7 +177,7 @@ def test_resolve_audio_input_hosted_rejects_paths_outside_output_directory(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, path: str
 ) -> None:
     _hosted_as(monkeypatch, tmp_path, "sk_car_alice")
-    with pytest.raises(ValueError, match="file_id"):
+    with pytest.raises(ToolError, match="file_id"):
         server._resolve_audio_input(path, None)
 
 
@@ -187,9 +188,9 @@ def test_resolve_audio_input_hosted_rejects_traversal_and_symlink(
     secret.write_text("secret")
     out = _hosted_as(monkeypatch, tmp_path / "out", "sk_car_alice")
     (out / "link.wav").symlink_to(secret)
-    with pytest.raises(ValueError, match="file_id"):
+    with pytest.raises(ToolError, match="file_id"):
         server._resolve_audio_input(str(out / ".." / "secret.txt"), None)
-    with pytest.raises(ValueError, match="file_id"):
+    with pytest.raises(ToolError, match="file_id"):
         server._resolve_audio_input(str(out / "link.wav"), None)
 
 
@@ -198,7 +199,7 @@ def test_resolve_audio_input_hosted_rejects_output_directory_itself(
 ) -> None:
     caller_dir = _hosted_as(monkeypatch, tmp_path, "sk_car_alice")
     for directory in (tmp_path, caller_dir):
-        with pytest.raises(ValueError, match="file_id"):
+        with pytest.raises(ToolError, match="file_id"):
             server._resolve_audio_input(str(directory), None)
 
 
@@ -237,7 +238,7 @@ def test_hosted_file_path_log_rejects_server_paths(
 ) -> None:
     _hosted_as(monkeypatch, tmp_path, "sk_car_alice")
     with caplog.at_level(logging.INFO, logger="cartesia_mcp.mcp"):
-        with pytest.raises(ValueError, match="file_id"):
+        with pytest.raises(ToolError, match="file_id"):
             server._resolve_audio_input(path, None, tool="clone_voice")
     payload = _hosted_audio_input_log(caplog)
     assert payload["class"] == "server_sensitive"
@@ -254,14 +255,14 @@ def test_hosted_file_path_log_rejects_traversal(
     caller_dir = _hosted_as(monkeypatch, tmp_path / "out", "sk_car_alice")
     (caller_dir / "link.wav").symlink_to(secret)
     with caplog.at_level(logging.INFO, logger="cartesia_mcp.mcp"):
-        with pytest.raises(ValueError, match="file_id"):
+        with pytest.raises(ToolError, match="file_id"):
             server._resolve_audio_input(
                 str(caller_dir / ".." / "secret.txt"), None, tool="speech_to_text"
             )
     assert _hosted_audio_input_log(caplog)["class"] == "traversal"
     caplog.clear()
     with caplog.at_level(logging.INFO, logger="cartesia_mcp.mcp"):
-        with pytest.raises(ValueError, match="file_id"):
+        with pytest.raises(ToolError, match="file_id"):
             server._resolve_audio_input(
                 str(caller_dir / "link.wav"), None, tool="speech_to_text"
             )
@@ -274,14 +275,14 @@ def test_hosted_file_path_log_rejects_client_and_missing_paths(
 ) -> None:
     _hosted_as(monkeypatch, tmp_path, "sk_car_alice")
     with caplog.at_level(logging.INFO, logger="cartesia_mcp.mcp"):
-        with pytest.raises(ValueError, match="file_id"):
+        with pytest.raises(ToolError, match="file_id"):
             server._resolve_audio_input(
                 "/Users/dev/Desktop/clip.mp3", None, tool="speech_to_text"
             )
     assert _hosted_audio_input_log(caplog)["class"] == "client_local"
     caplog.clear()
     with caplog.at_level(logging.INFO, logger="cartesia_mcp.mcp"):
-        with pytest.raises(ValueError, match="file_id"):
+        with pytest.raises(ToolError, match="file_id"):
             server._resolve_audio_input("/no/such/clip.mp3", None, tool="speech_to_text")
     assert _hosted_audio_input_log(caplog)["class"] == "missing"
 
