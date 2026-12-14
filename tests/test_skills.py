@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from mcp.server.mcpserver.exceptions import ToolError
 
 from cartesia_mcp import skills
 
@@ -45,9 +46,9 @@ def test_get_skill_reads_skill_md_or_a_named_file(bundled: None) -> None:
 
 
 def test_get_skill_names_what_exists_when_lookup_fails(bundled: None) -> None:
-    with pytest.raises(ValueError, match="Unknown skill: nope"):
+    with pytest.raises(ToolError, match="Unknown skill: nope"):
         skills.get_skill("nope")
-    with pytest.raises(ValueError, match="SKILL.md, references/example.md"):
+    with pytest.raises(ToolError, match="SKILL.md, references/example.md"):
         skills.get_skill("cartesia-agents", "references/missing.md")
 
 
@@ -55,7 +56,7 @@ def test_tools_point_to_the_repo_when_nothing_is_bundled(monkeypatch, tmp_path: 
     monkeypatch.setattr(skills, "SKILLS_DIR", tmp_path)
     skills._load_skills.cache_clear()
     for call in (skills.list_skills, lambda: skills.get_skill("cartesia-agents")):
-        with pytest.raises(ValueError, match=skills.SKILLS_REPO_URL):
+        with pytest.raises(ToolError, match=skills.SKILLS_REPO_URL):
             call()
     skills._load_skills.cache_clear()
 
