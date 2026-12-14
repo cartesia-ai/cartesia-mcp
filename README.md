@@ -93,6 +93,8 @@ Keep this table in sync with `@mcp.tool` registrations in `cartesia_mcp/server.p
 | `list_models` | List Sonic and Ink ids for TTS and STT. Not a Managed Agent `model.id` |
 | `whoami` | Show the organization and API key the connection acts as, including the admin key when one is configured |
 | `send_feedback` | For agents to report a problem with this MCP server (bug, usability, feature request). Stored by the hosted server only; a local server does nothing |
+| `list_skills` | List Cartesia's skills (guides for building agents and using the speech APIs), bundled from the [cartesia-ai/skills](https://github.com/cartesia-ai/skills) repo at build time |
+| `get_skill` | Read a skill's `SKILL.md` or one of its other files |
 | `list_agents` | List Managed Agents (search by name) |
 | `get_agent` | Get an agent's current config and a Playground link to try it |
 | `create_agent` | Create a Managed Agent from instructions, model, voice, and system tools; returns a Playground link |

@@ -26,6 +26,8 @@ ENV PATH="/app/.venv/bin:$PATH"
 
 COPY pyproject.toml uv.lock README.md ./
 COPY cartesia_mcp ./cartesia_mcp
+COPY scripts/fetch_skills.py ./scripts/
+RUN python scripts/fetch_skills.py
 
 RUN uv sync --frozen --no-dev --no-editable --extra hosted
 

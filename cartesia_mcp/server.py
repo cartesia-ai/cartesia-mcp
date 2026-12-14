@@ -38,6 +38,7 @@ from cartesia_mcp import (
     agents,  # noqa: F401 -- registers the Managed Agents tools
     extra_api,
     mcp_app,
+    skills,  # noqa: F401 -- registers the skill tools
 )
 from cartesia_mcp.api_version import CARTESIA_VERSION
 from cartesia_mcp.client_headers import get_package_version
