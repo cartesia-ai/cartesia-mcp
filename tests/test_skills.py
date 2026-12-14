@@ -51,6 +51,15 @@ def test_get_skill_names_what_exists_when_lookup_fails(bundled: None) -> None:
         skills.get_skill("cartesia-agents", "references/missing.md")
 
 
+def test_tools_point_to_the_repo_when_nothing_is_bundled(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(skills, "SKILLS_DIR", tmp_path)
+    skills._load_skills.cache_clear()
+    for call in (skills.list_skills, lambda: skills.get_skill("cartesia-agents")):
+        with pytest.raises(ValueError, match=skills.SKILLS_REPO_URL):
+            call()
+    skills._load_skills.cache_clear()
+
+
 @pytest.mark.parametrize(
     "frontmatter",
     [

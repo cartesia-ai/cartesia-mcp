@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import shutil
+import sys
 import tarfile
 import urllib.request
 from pathlib import Path
@@ -30,7 +31,10 @@ def main() -> None:
                 target = DEST / parts[2]
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(tar.extractfile(member).read())  # type: ignore[union-attr]
-    print(f"Fetched {len(list(DEST.glob('*/SKILL.md')))} skills at {SKILLS_REF[:7]} into {DEST}")
+    count = len(list(DEST.glob("*/SKILL.md")))
+    if not count:
+        sys.exit(f"No skills found under skills/ in cartesia-ai/skills at {SKILLS_REF}")
+    print(f"Fetched {count} skills at {SKILLS_REF[:7]} into {DEST}")
 
 
 if __name__ == "__main__":

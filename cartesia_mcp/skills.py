@@ -12,6 +12,7 @@ from pydantic import Field
 from cartesia_mcp.mcp_app import _read_only_tool, mcp
 
 SKILLS_DIR = Path(__file__).resolve().parent / "skills"
+SKILLS_REPO_URL = "https://github.com/cartesia-ai/skills/tree/main/skills"
 
 
 def parse_frontmatter(text: str) -> dict[str, str]:
@@ -30,8 +31,8 @@ def parse_frontmatter(text: str) -> dict[str, str]:
 
 @functools.cache
 def _load_skills() -> dict[str, dict[str, str]]:
-    """Return {skill name: {path in skill: text}}; empty until fetch_skills.py has run."""
-    return {
+    """Return {skill name: {path in skill: text}}; raises until fetch_skills.py has run."""
+    skills = {
         skill_md.parent.name: {
             path.relative_to(skill_md.parent).as_posix(): path.read_text(encoding="utf-8")
             for path in sorted(skill_md.parent.rglob("*"))
@@ -39,6 +40,12 @@ def _load_skills() -> dict[str, dict[str, str]]:
         }
         for skill_md in sorted(SKILLS_DIR.glob("*/SKILL.md"))
     }
+    if not skills:
+        raise ValueError(
+            f"Cartesia's skills aren't bundled in this build of the server. Read them at {SKILLS_REPO_URL} "
+            "instead (each skill is a folder with a SKILL.md). Server developers: run scripts/fetch_skills.py."
+        )
+    return skills
 
 
 @mcp.tool(

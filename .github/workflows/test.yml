@@ -102,6 +102,9 @@ jobs:
       - name: Build wheel
         run: uv build --wheel
 
+      - name: Check wheel bundles skills
+        run: unzip -l dist/*.whl | grep -q 'cartesia_mcp/skills/.*/SKILL.md'
+
       - name: Run built wheel over stdio
         working-directory: ${{ runner.temp }}
         run: |
