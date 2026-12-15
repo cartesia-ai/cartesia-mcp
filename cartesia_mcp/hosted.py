@@ -404,7 +404,7 @@ class _JsonLineFormatter(logging.Formatter):
         if not isinstance(fields, dict):
             fields = {"message": message}
         fields["level"] = record.levelname
-        fields["logger"] = record.name
+        fields["logger.name"] = record.name
         if record.exc_info:
             fields["error.stack"] = self.formatException(record.exc_info)
         return json.dumps(fields)
