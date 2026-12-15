@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.15.3](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.15.2...cartesia-mcp-v1.15.3) (2026-12-15)
+
+
+### Bug Fixes
+
+* start plain-text hosted log messages with their level ([#227](https://github.com/cartesia-ai/cartesia-mcp/issues/227)) ([957aa2a](https://github.com/cartesia-ai/cartesia-mcp/commit/957aa2aeadf5070a54ca74f7afdce9216e4a7d85))
+
 ## [1.15.2](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.15.1...cartesia-mcp-v1.15.2) (2026-12-15)
 
 
