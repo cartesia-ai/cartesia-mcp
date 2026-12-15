@@ -402,7 +402,8 @@ class _JsonLineFormatter(logging.Formatter):
         except json.JSONDecodeError:
             fields = None
         if not isinstance(fields, dict):
-            fields = {"message": message}
+            # Lead with the level for log parsers that read it from a plain-text message.
+            fields = {"message": f"{record.levelname} {message}"}
         fields["level"] = record.levelname
         fields["logger.name"] = record.name
         if record.exc_info:
