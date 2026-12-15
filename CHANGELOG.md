@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.15.2](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.15.1...cartesia-mcp-v1.15.2) (2026-12-15)
+
+
+### Bug Fixes
+
+* log one JSON object per hosted log record ([#223](https://github.com/cartesia-ai/cartesia-mcp/issues/223)) ([8c061bd](https://github.com/cartesia-ai/cartesia-mcp/commit/8c061bdb9bf5d3c83123a95287a75da779738abf))
+
 ## [1.15.1](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.15.0...cartesia-mcp-v1.15.1) (2026-12-14)
 
 
