@@ -120,7 +120,7 @@ def test_run_hosted_logs_one_json_object_per_record(monkeypatch, capsys):
         "logger.name": "cartesia_mcp.mcp",
     }
     assert json.loads(lines[-1]) == {
-        "message": "plain text",
+        "message": "WARNING plain text",
         "level": "WARNING",
         "logger.name": "cartesia_mcp.mcp",
     }
