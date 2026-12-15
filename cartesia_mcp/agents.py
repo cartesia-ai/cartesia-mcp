@@ -4,8 +4,7 @@ import typing
 from pathlib import Path
 
 from cartesia import omit
-from cartesia.types.agent_create_params import Config as AgentCreateConfig
-from cartesia.types.agent_update_params import Config as AgentUpdateConfig
+from cartesia.types import agent_update_params
 from cartesia.types.agents.call_create_params import OutboundCall
 from cartesia.types.agents.knowledge_base.document_create_bulk_params import (
     Document as KnowledgeDocumentInput,
@@ -26,6 +25,7 @@ from cartesia_mcp.branding import (
     PLAYGROUND_URL,
     playground_agent_url,
 )
+from cartesia_mcp.custom_types.agent_config import AgentCreateConfig, AgentUpdateConfig
 from cartesia_mcp.extra_api import (
     UsageInterval,
 )
@@ -168,8 +168,9 @@ def get_agent(
         - Per-caller context: reference `{{name}}` in instructions or the
           initial message, pass values when the call starts, and put sample
           values in `config.dynamic_variable_placeholders` for test calls.
-        - Ending, transferring, DTMF, and voicemail detection are built in:
-          enable them under `config.system_tools`.
+        - Ending, transferring, DTMF, voicemail detection, and saying a fixed
+          message word for word (`say_verbatim`, for disclosures and consent
+          questions) are built in: enable them under `config.system_tools`.
         - `config.tools` takes ids from `create_agent_tool` or `list_agent_tools`.
         - `config.knowledge_base_folders` and `config.knowledge_base_documents`
           take ids from `list_knowledge_folders` and `list_knowledge_documents`.
@@ -292,7 +293,7 @@ def _set_agent_reference(
         _api_client().agents.update(
             agent_id,
             config=typing.cast(
-                AgentUpdateConfig, {key: [{"id": item} for item in ids]}
+                agent_update_params.Config, {key: [{"id": item} for item in ids]}
             ),
         )
     )

@@ -25,9 +25,9 @@ then share the returned `playground_url` so the user can talk to it.
 To debug an agent, use `list_agent_calls` and `get_agent_call`, then \
 `get_agent_version` with the call's `agent_version_id` to read the config that ran.
 
-Transfers, ending calls, DTMF, and voicemail detection are `config.system_tools` \
-on the agent. Custom actions are `create_agent_tool`, then the returned id goes \
-in `config.tools`. Knowledge base folders and documents, event webhooks, and \
+Transfers, ending calls, DTMF, voicemail detection, and disclosures read word \
+for word are `config.system_tools` on the agent. Custom actions are \
+`create_agent_tool`, then the returned id goes in `config.tools`. Knowledge base folders and documents, event webhooks, and \
 evaluation metrics each have their own tools; attach them through the agent's \
 config or `attach_agent_metric`. Open the `playground_url` from `create_agent` \
 to talk to the agent.
