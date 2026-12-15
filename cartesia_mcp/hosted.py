@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hmac
+import json
+import logging
 from typing import Any
 
 from mcp.server.auth.middleware.bearer_auth import RequireAuthMiddleware
@@ -390,7 +392,28 @@ def claude_path_routes(mcp: MCPServer) -> list[Route]:
     ]
 
 
+class _JsonLineFormatter(logging.Formatter):
+    """One JSON object per record, so each log reaches Datadog as a single event."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        message = record.getMessage()
+        try:
+            fields = json.loads(message)
+        except json.JSONDecodeError:
+            fields = None
+        if not isinstance(fields, dict):
+            fields = {"message": message}
+        fields["level"] = record.levelname
+        fields["logger.name"] = record.name
+        if record.exc_info:
+            fields["error.stack"] = self.formatException(record.exc_info)
+        return json.dumps(fields)
+
+
 def run_hosted(mcp: MCPServer) -> None:
+    handler = logging.StreamHandler()
+    handler.setFormatter(_JsonLineFormatter())
+    logging.basicConfig(level=logging.INFO, handlers=[handler], force=True)
     if hosted_enabled():
         configure_hosted_oauth_store()
     attach_hosted_routes(mcp)
@@ -422,4 +445,5 @@ def run_hosted(mcp: MCPServer) -> None:
         host=hosted_bind_host(),
         port=hosted_bind_port(),
         log_level="info",
+        log_config=None,
     )
