@@ -42,11 +42,11 @@ logger = logging.getLogger("cartesia_mcp.mcp")
 
 @dataclass(frozen=True)
 class McpRequestIdentity:
+    auth: str  # missing, invalid, api_key or oauth
     owner_id: str | None = None
     user_id: str | None = None
     client_name: str | None = None
     oauth_redirect: str | None = None
-    auth: str | None = None
 
 
 def mcp_request_identity(request: Request) -> McpRequestIdentity:
@@ -215,7 +215,7 @@ class McpRequestLogMiddleware(BaseHTTPMiddleware):
             outcome = tool_call_outcome(response.status_code, body)
             report_tool_call(tool_name, outcome, mcp_client=mcp_client)
         if response.status_code == 401:
-            report_auth_rejected(identity.auth or "invalid", mcp_client=mcp_client)
+            report_auth_rejected(identity.auth, mcp_client=mcp_client)
         fields: dict[str, object] = {
             "event": "mcp_request",
             "method": request.method,
