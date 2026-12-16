@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.16.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.15.4...cartesia-mcp-v1.16.0) (2026-12-16)
+
+
+### Features
+
+* tell missing from invalid tokens on hosted /mcp 401s ([#234](https://github.com/cartesia-ai/cartesia-mcp/issues/234)) ([2a3a515](https://github.com/cartesia-ai/cartesia-mcp/commit/2a3a51536913925622c49dc588ef7062783fcdc0))
+
+
+### Bug Fixes
+
+* serve hosted MCP statelessly so any replica can answer ([#235](https://github.com/cartesia-ai/cartesia-mcp/issues/235)) ([42c6c58](https://github.com/cartesia-ai/cartesia-mcp/commit/42c6c58f51634e9b913b3b0ad69c974e63b47b9d))
+
 ## [1.15.4](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.15.3...cartesia-mcp-v1.15.4) (2026-12-16)
 
 
