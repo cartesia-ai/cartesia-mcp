@@ -116,7 +116,9 @@ jobs:
     runs-on: ubuntu-latest
     services:
       redis:
-        image: redis:7-alpine
+        # Google's Docker Hub mirror: anonymous Docker Hub pulls from shared
+        # runners hit 429 Too Many Requests.
+        image: mirror.gcr.io/library/redis:7-alpine
         ports:
           - 6379:6379
         options: >-
@@ -126,6 +128,14 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Pull base image from mirror
+        # Seed the Dockerfile's base image from mirror.gcr.io so the build does
+        # not pull from Docker Hub, which rate-limits shared runners.
+        run: |
+          base="$(awk '/^FROM /{print $2; exit}' Dockerfile)"
+          docker pull "mirror.gcr.io/library/${base}"
+          docker tag "mirror.gcr.io/library/${base}" "${base}"
 
       - name: Build Docker image
         run: docker build -t cartesia-mcp:ci .
