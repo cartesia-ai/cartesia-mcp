@@ -428,6 +428,7 @@ def run_hosted(mcp: MCPServer) -> None:
     from cartesia_mcp.mcp_rate_limit import McpRateLimitMiddleware
     from cartesia_mcp.mcp_request_log import McpRequestLogMiddleware
     from cartesia_mcp.mcp_stateless import StatelessMcpMiddleware
+    from cartesia_mcp.oauth_request_log import OAuthRequestLogMiddleware
     from cartesia_mcp.origin_secret import OriginSecretMiddleware
     from cartesia_mcp.register_rate_limit import RegisterRateLimitMiddleware
 
@@ -439,6 +440,8 @@ def run_hosted(mcp: MCPServer) -> None:
     app.add_middleware(McpRateLimitMiddleware)
     app.add_middleware(McpRequestLogMiddleware)
     app.add_middleware(RegisterRateLimitMiddleware)
+    # Outside the register limiter so its 429s are logged too.
+    app.add_middleware(OAuthRequestLogMiddleware)
     app.add_middleware(OriginSecretMiddleware)
     uvicorn.run(
         app,
