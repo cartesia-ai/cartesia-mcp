@@ -427,21 +427,14 @@ def run_hosted(mcp: MCPServer) -> None:
 
     from cartesia_mcp.mcp_rate_limit import McpRateLimitMiddleware
     from cartesia_mcp.mcp_request_log import McpRequestLogMiddleware
-    from cartesia_mcp.mcp_session_guard import (
-        McpSessionCapMiddleware,
-        configure_hosted_session_manager,
-    )
     from cartesia_mcp.mcp_stateless import StatelessMcpMiddleware
     from cartesia_mcp.origin_secret import OriginSecretMiddleware
     from cartesia_mcp.register_rate_limit import RegisterRateLimitMiddleware
 
     app = mcp.streamable_http_app(**hosted_streamable_http_kwargs())
     app.router.routes.extend(claude_path_routes(mcp))
-    configure_hosted_session_manager(mcp.session_manager)
-    app.add_middleware(
-        McpSessionCapMiddleware,
-        session_manager=mcp.session_manager,
-    )
+    # Stateless: no sessions to cap or evict, so McpSessionCapMiddleware is not
+    # installed. Watch initialize 429s and GET /mcp 405s for reconnect storms.
     app.add_middleware(StatelessMcpMiddleware)
     app.add_middleware(McpRateLimitMiddleware)
     app.add_middleware(McpRequestLogMiddleware)

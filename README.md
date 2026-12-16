@@ -288,11 +288,11 @@ Requests with `MCP-Protocol-Version: 2026-07-28` are not counted against the `in
 ```json
 {
   "error": "too_many_requests",
-  "error_description": "MCP session creation rate limit exceeded"
+  "error_description": "MCP initialize rate limit exceeded"
 }
 ```
 
-`Retry-After` is the window in seconds (60 for session creation). Wait and retry. A 429 is not an expired login — do not mark the connector failed or start a new OAuth flow.
+`Retry-After` is the window in seconds (60 for `initialize`). Wait and retry. A 429 is not an expired login — do not mark the connector failed or start a new OAuth flow.
 
 ### Hosted OAuth redirect URIs
 

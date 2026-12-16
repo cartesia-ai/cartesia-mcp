@@ -53,6 +53,6 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          npm install --no-save --no-package-lock @commitlint/cli@19 @commitlint/config-conventional@19
+          npm install --no-save --no-package-lock @commitlint/cli@19.8.1 @commitlint/config-conventional@19.8.1
           npx --no-install commitlint --config .github/commitlint.config.mjs \
             --from "$BASE_SHA" --to "$HEAD_SHA" --verbose
