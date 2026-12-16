@@ -26,7 +26,7 @@ To debug an agent, use `list_agent_calls` and `get_agent_call`, then \
 `get_agent_version` with the call's `agent_version_id` to read the config that ran.
 
 Transfers, ending calls, DTMF, voicemail detection, and verbatim disclosures \
-(`say_verbatim`) are `config.system_tools` on the agent. Custom actions are \
+(say_verbatim) are `config.system_tools` on the agent. Custom actions are \
 `create_agent_tool`, then the returned id goes \
 in `config.tools`. Knowledge base folders and documents, event webhooks, and \
 evaluation metrics each have their own tools; attach them through the agent's \
