@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.15.4](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.15.3...cartesia-mcp-v1.15.4) (2026-12-16)
+
+
+### Bug Fixes
+
+* escape file IDs in Files API URLs ([#231](https://github.com/cartesia-ai/cartesia-mcp/issues/231)) ([a5cff18](https://github.com/cartesia-ai/cartesia-mcp/commit/a5cff18781da3a1482acc939dbd3a6227e1dbc55))
+
 ## [1.15.3](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.15.2...cartesia-mcp-v1.15.3) (2026-12-15)
 
 
