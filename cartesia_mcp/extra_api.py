@@ -14,6 +14,7 @@ import typing
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from cartesia import Cartesia
+from cartesia._utils import path_template
 
 from cartesia_mcp.config import env_or_none
 
@@ -80,7 +81,7 @@ def get_usage_credits(
 
 def get_file_info(client: Cartesia, file_id: str) -> dict[str, typing.Any]:
     return client.get(
-        _files_url(f"/files/{file_id}/info"),
+        _files_url(path_template("/files/{file_id}/info", file_id=file_id)),
         cast_to=dict[str, typing.Any],
     )
 
@@ -95,7 +96,7 @@ def download_file_bytes(
     if format is not None:
         params["format"] = format
     return client.get(
-        _files_url(f"/files/{file_id}/download"),
+        _files_url(path_template("/files/{file_id}/download", file_id=file_id)),
         cast_to=bytes,
         options={"params": params},
     )
