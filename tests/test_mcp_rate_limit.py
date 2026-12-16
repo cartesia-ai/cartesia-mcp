@@ -159,20 +159,18 @@ def test_mcp_initialize_rate_limit_blocks_handshake_storm():
     assert "session creation" in blocked.json()["error_description"]
 
 
-def test_mcp_session_creation_limit_applies_without_initialize_method():
+def test_session_creation_limit_counts_only_initialize():
+    """Hosted /mcp is stateless: no request carries a session id, so only a real
+    initialize counts as a handshake."""
     _reset_store()
     client = _client()
     headers = {
-        "authorization": "Bearer mint-storm",
+        "authorization": "Bearer stateless-client",
         "x-forwarded-for": "198.51.100.77",
     }
     payload = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
-    for _ in range(MCP_INITIALIZE_RATE_LIMIT):
+    for _ in range(MCP_INITIALIZE_RATE_LIMIT + 3):
         assert client.post("/mcp", headers=headers, json=payload).status_code == 200
-
-    blocked = client.post("/mcp", headers=headers, json=payload)
-    assert blocked.status_code == 429
-    assert "session creation" in blocked.json()["error_description"]
 
 
 def test_modern_protocol_version_skips_session_creation_limit():

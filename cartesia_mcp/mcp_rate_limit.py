@@ -10,6 +10,7 @@ from starlette.types import ASGIApp
 
 from cartesia_mcp.mcp_http import (
     is_mcp_path,
+    jsonrpc_method_from_body,
     mcp_rate_limit_bucket,
     opens_legacy_mcp_session,
 )
@@ -80,6 +81,9 @@ class McpRateLimitMiddleware(BaseHTTPMiddleware):
             request.method == "POST"
             and request.headers.get(MCP_SESSION_ID_HEADER) is None
             and opens_legacy_mcp_session(request)
+            # Hosted /mcp is stateless, so no request carries a session id;
+            # count only real handshakes.
+            and jsonrpc_method_from_body(await request.body()) == "initialize"
         ):
             init_count = oauth_store.increment_mcp_attempts(
                 f"init:{bucket}",
