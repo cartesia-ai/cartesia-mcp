@@ -30,7 +30,11 @@ from cartesia_mcp.mcp_http import (
     request_protocol_version,
     request_user_agent,
 )
-from cartesia_mcp.mcp_session_guard import bound_session_count, report_tool_call
+from cartesia_mcp.mcp_session_guard import (
+    bound_session_count,
+    report_auth_rejected,
+    report_tool_call,
+)
 from cartesia_mcp.oauth_store import oauth_store
 
 logger = logging.getLogger("cartesia_mcp.mcp")
@@ -48,7 +52,8 @@ class McpRequestIdentity:
 def mcp_request_identity(request: Request) -> McpRequestIdentity:
     token = bearer_token(request)
     if token is None:
-        return McpRequestIdentity()
+        # Normal first step of OAuth: the client is challenged with a 401.
+        return McpRequestIdentity(auth="missing")
     stored = oauth_store.resolve_mcp_access_token(token)
     if stored is not None:
         client = oauth_store.get_client(stored.client_id)
@@ -67,7 +72,9 @@ def mcp_request_identity(request: Request) -> McpRequestIdentity:
         )
     if looks_like_cartesia_api_key(token):
         return McpRequestIdentity(auth="api_key")
-    return McpRequestIdentity()
+    # Unknown, revoked or expired MCP access token: the client must refresh or sign in
+    # again. Expired tokens are not told apart; the store drops them at expiry.
+    return McpRequestIdentity(auth="invalid")
 
 
 _MAX_TOOL_RESULT_BYTES = 256 * 1024
@@ -207,6 +214,8 @@ class McpRequestLogMiddleware(BaseHTTPMiddleware):
             body, response = await _json_body_and_response(response)
             outcome = tool_call_outcome(response.status_code, body)
             report_tool_call(tool_name, outcome, mcp_client=mcp_client)
+        if response.status_code == 401:
+            report_auth_rejected(identity.auth or "invalid", mcp_client=mcp_client)
         fields: dict[str, object] = {
             "event": "mcp_request",
             "method": request.method,
