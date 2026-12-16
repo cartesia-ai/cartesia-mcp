@@ -1275,11 +1275,12 @@ def list_pronunciation_dicts(
 
 def _pronunciation_dict_items_for_sdk(
     items: typing.Sequence[PronunciationDictItemParams],
-) -> list[dict[str, typing.Any]]:
+) -> list[PronunciationDictItemParams]:
+    # Keep MCP's case-insensitive default even though the API defaults to true.
     return [
         {
             "text": item["text"],
-            "alias": item["pronunciation"],
+            "pronunciation": item["pronunciation"],
             "case_sensitive": item.get("case_sensitive", False),
         }
         for item in items
