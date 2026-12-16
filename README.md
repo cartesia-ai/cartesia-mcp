@@ -279,22 +279,20 @@ Mint admin keys in the Playground under **Keys → Admin** (org admins only).
 
 ### Hosted sessions and rate limits
 
-Hosted MCP keeps one live session per client on handshake-era protocol versions. After `initialize`, reuse the `mcp-session-id` response header on later requests. A `POST /mcp` without that header starts a new session and replaces the previous one for that client.
+Hosted MCP is stateless: it does not issue an `mcp-session-id`, and any request can be served by any replica. Send each JSON-RPC request as a `POST /mcp`. `GET /mcp` and `DELETE /mcp` return HTTP 405, because the server never opens a server-initiated stream.
 
-Requests with `MCP-Protocol-Version: 2026-07-28` do not open a session. They are not counted against the new-session limit below.
+Requests with `MCP-Protocol-Version: 2026-07-28` are not counted against the `initialize` limit below.
 
-A session with no requests for 30 minutes is closed. Call `initialize` again to open a new one.
-
-New sessions are limited to **5 per minute per access token** and **15 per minute per client IP**. Over the limit, the server returns HTTP 429:
+`initialize` calls are limited to **5 per minute per access token** and **15 per minute per client IP**. Over the limit, the server returns HTTP 429:
 
 ```json
 {
   "error": "too_many_requests",
-  "error_description": "MCP session creation rate limit exceeded"
+  "error_description": "MCP initialize rate limit exceeded"
 }
 ```
 
-`Retry-After` is the window in seconds (60 for session creation). Wait and retry with the same session id when you still have one. A 429 is not an expired login — do not mark the connector failed or start a new OAuth flow.
+`Retry-After` is the window in seconds (60 for `initialize`). Wait and retry. A 429 is not an expired login — do not mark the connector failed or start a new OAuth flow.
 
 ### Hosted OAuth redirect URIs
 

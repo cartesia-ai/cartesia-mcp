@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from mcp.server.streamable_http import MCP_SESSION_ID_HEADER
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
@@ -10,6 +9,7 @@ from starlette.types import ASGIApp
 
 from cartesia_mcp.mcp_http import (
     is_mcp_path,
+    jsonrpc_method_from_body,
     mcp_rate_limit_bucket,
     opens_legacy_mcp_session,
 )
@@ -78,8 +78,10 @@ class McpRateLimitMiddleware(BaseHTTPMiddleware):
 
         if (
             request.method == "POST"
-            and request.headers.get(MCP_SESSION_ID_HEADER) is None
             and opens_legacy_mcp_session(request)
+            # Hosted /mcp is stateless: count every handshake, whatever
+            # mcp-session-id header the client sends.
+            and jsonrpc_method_from_body(await request.body()) == "initialize"
         ):
             init_count = oauth_store.increment_mcp_attempts(
                 f"init:{bucket}",
@@ -88,7 +90,7 @@ class McpRateLimitMiddleware(BaseHTTPMiddleware):
             if init_count > MCP_INITIALIZE_RATE_LIMIT:
                 return _too_many_requests(
                     MCP_INITIALIZE_RATE_WINDOW_SECONDS,
-                    "MCP session creation rate limit exceeded",
+                    "MCP initialize rate limit exceeded",
                 )
 
             if bucket.startswith("tok:"):
@@ -99,7 +101,7 @@ class McpRateLimitMiddleware(BaseHTTPMiddleware):
                 if ip_init_count > MCP_INITIALIZE_IP_RATE_LIMIT:
                     return _too_many_requests(
                         MCP_INITIALIZE_RATE_WINDOW_SECONDS,
-                        "MCP session creation rate limit exceeded for this IP",
+                        "MCP initialize rate limit exceeded for this IP",
                     )
 
         return await call_next(request)
