@@ -772,6 +772,8 @@ def test_viewer_region_is_trusted_only_with_the_origin_secret(monkeypatch):
         return viewer_region(Request(scope))
 
     cdn = {"x-origin-secret": "origin-secret-test-value", "cf-ipcountry": "US"}
-    assert region({**cdn, "x-viewer-region": "US-CA"}) == "US-CA"
+    assert region({**cdn, "cloudfront-viewer-country-region": "CA"}) == "US-CA"
     assert region(cdn) == "US"
-    assert region({"cf-ipcountry": "US", "x-viewer-region": "US-CA"}) is None
+    assert (
+        region({"cf-ipcountry": "US", "cloudfront-viewer-country-region": "CA"}) is None
+    )

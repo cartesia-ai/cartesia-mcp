@@ -189,19 +189,19 @@ def origin_secret_check(request: Request) -> str:
     return "valid" if hmac.compare_digest(presented, expected) else "invalid"
 
 
-_SUBDIVISION = re.compile(r"^[A-Z]{2}-[A-Z0-9]{1,3}$")
 _COUNTRY = re.compile(r"^[A-Z]{2}$")
+_STATE = re.compile(r"^[A-Z0-9]{1,3}$")
 
 
 def viewer_region(request: Request) -> str | None:
-    """Caller location from Cloudflare as ``US-CA`` or ``DE``, trusted only on the CDN path."""
+    """Caller location as ``US-CA`` or ``DE``, from Cloudflare headers trusted only with the origin secret."""
     if origin_secret_check(request) != "valid":
         return None
-    subdivision = request.headers.get("x-viewer-region", "").strip().upper()
-    if _SUBDIVISION.fullmatch(subdivision):
-        return subdivision
     country = request.headers.get("cf-ipcountry", "").strip().upper()
-    return country if _COUNTRY.fullmatch(country) else None
+    if not _COUNTRY.fullmatch(country):
+        return None
+    state = request.headers.get("cloudfront-viewer-country-region", "").strip().upper()
+    return f"{country}-{state}" if _STATE.fullmatch(state) else country
 
 
 class McpRequestLogMiddleware(BaseHTTPMiddleware):
