@@ -44,6 +44,7 @@ _KEY_REGISTER_RL = "mcp:oauth:register-rl:"
 _KEY_MCP_RL = "mcp:http:rl:"
 _KEY_CLIENT_CREDENTIAL = "mcp:oauth:client-cred:"
 _KEY_HOST_CLIENT = "mcp:host-client:"
+_KEY_ACTIVITY = "mcp:activity:"
 # Last initialize clientInfo for a credential. Refreshed on read.
 HOST_CLIENT_TTL_SECONDS = ACCESS_TOKEN_TTL_SECONDS
 
@@ -479,6 +480,10 @@ class OAuthStore:
             f"{_KEY_MCP_RL}{bucket}",
             ttl_seconds=window_seconds,
         )
+
+    def mark_first(self, key: str, *, ttl_seconds: int) -> bool:
+        """True the first time key is seen within ttl_seconds (activity counters)."""
+        return self._backend.incr(f"{_KEY_ACTIVITY}{key}", ttl_seconds=ttl_seconds) == 1
 
     def create_pending_session(
         self,

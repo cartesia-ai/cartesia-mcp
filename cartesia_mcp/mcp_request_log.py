@@ -18,6 +18,7 @@ from starlette.responses import Response
 from starlette.types import ASGIApp
 
 from cartesia_mcp.credentials import looks_like_cartesia_api_key
+from cartesia_mcp.mcp_activity import record_successful_tool_call
 from cartesia_mcp.mcp_host_client import (
     durable_host_client_key,
     remember_host_client,
@@ -273,6 +274,8 @@ class McpRequestLogMiddleware(BaseHTTPMiddleware):
                 fields["tool"] = tool_name
                 fields["outcome"] = outcome
                 fields["duration_ms"] = round(duration_ms)
+                if outcome == "ok":
+                    record_successful_tool_call(identity.owner_id, mcp_client)
             logger.info(json.dumps(fields, separators=(",", ":")))
 
         if tool_name is None:

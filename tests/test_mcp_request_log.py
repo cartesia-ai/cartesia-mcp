@@ -735,3 +735,24 @@ def test_report_http_request_bounds_tags(monkeypatch):
         assert tag in second
     for tag in ("rpc:none", "protocol_version:none", "status_class:2xx"):
         assert tag in third
+
+
+def test_ok_tool_call_records_activity_for_the_org(monkeypatch):
+    _reset_store()
+    token = _mint_oauth_token()
+    seen: list[tuple] = []
+    monkeypatch.setattr(
+        "cartesia_mcp.mcp_request_log.record_successful_tool_call",
+        lambda owner, client: seen.append((owner, client)),
+    )
+    _client_app().post(
+        "/mcp",
+        headers={"authorization": f"Bearer {token}"},
+        json={
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": "list_voices", "arguments": {}},
+        },
+    )
+    assert len(seen) == 1 and seen[0][0]
