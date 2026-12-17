@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.17.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.16.0...cartesia-mcp-v1.17.0) (2026-12-17)
+
+
+### Features
+
+* bump cartesia SDK to 5.6 and wire new surfaces ([#230](https://github.com/cartesia-ai/cartesia-mcp/issues/230)) ([c03c278](https://github.com/cartesia-ai/cartesia-mcp/commit/c03c27832bed0e095bea35742a233d7b5fc4783b))
+* log hosted OAuth steps and count them as mcp.oauth.steps ([#233](https://github.com/cartesia-ai/cartesia-mcp/issues/233)) ([28428c4](https://github.com/cartesia-ai/cartesia-mcp/commit/28428c4bc2044b2d6da46c408796e36ae9487dac))
+
 ## [1.16.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.15.4...cartesia-mcp-v1.16.0) (2026-12-16)
 
 
