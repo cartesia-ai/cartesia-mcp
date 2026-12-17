@@ -27,7 +27,7 @@ from datetime import UTC, datetime
 
 import httpx
 
-from cartesia_mcp.config import env_or_none
+from cartesia_mcp.hosted import activity_url, internal_secret
 from cartesia_mcp.mcp_host_client import dogstatsd_mcp_client_tag
 from cartesia_mcp.mcp_session_guard import _dogstatsd_send
 from cartesia_mcp.oauth_store import oauth_store
@@ -39,10 +39,9 @@ ACTIVE_TTL_SECONDS = 2 * 24 * 3600
 
 
 def _post_activity(body: dict[str, str], secret: str) -> None:
-    base = env_or_none("BACKEND_URL") or "https://backend.cartesia.ai"
     try:
         httpx.post(
-            f"{base.rstrip('/')}/mcp/activity",
+            activity_url(),
             json=body,
             headers={"Authorization": f"Bearer {secret}"},
             timeout=5.0,
@@ -55,7 +54,7 @@ def report_user_activity(
     activity: str, user_id: str, owner_id: str, client_tag: str, tool: str
 ) -> None:
     """Report to the backend off the request path; failures are only logged."""
-    secret = env_or_none("MCP_INTERNAL_SECRET")
+    secret = internal_secret()
     if secret is None:
         return
     body = {
