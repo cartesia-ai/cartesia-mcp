@@ -17,8 +17,11 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.types import ASGIApp
 
-from cartesia_mcp.mcp_http import request_user_agent
-from cartesia_mcp.mcp_request_log import _json_body_and_response
+from cartesia_mcp.mcp_http import (
+    buffered_json_body,
+    redirect_fingerprint,
+    request_user_agent,
+)
 from cartesia_mcp.mcp_session_guard import report_oauth_step
 from cartesia_mcp.oauth_store import oauth_store
 
@@ -71,11 +74,30 @@ def _error_from_redirect(response: Response) -> str | None:
 def _client_name(client_id: str | None) -> str | None:
     if client_id is None:
         return None
-    try:
-        client = oauth_store.get_client(client_id)
-    except Exception:  # never let logging break sign-in
-        return None
+    client = oauth_store.get_client(client_id)
     return _short(client.client_name) if client is not None else None
+
+
+def _json_object(body: bytes) -> dict[str, object]:
+    try:
+        payload = json.loads(body)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def _pending_client_id(payload: dict[str, object]) -> str | None:
+    """The Connect page's pending session names the client; read it before the
+    handler completes the session and drops it."""
+    session_id = payload.get("session_id")
+    connect_token = payload.get("connect_token")
+    if not isinstance(session_id, str) or not isinstance(connect_token, str):
+        return None
+    try:
+        pending = oauth_store.get_pending_session(session_id, connect_token)
+    except KeyError:
+        return None
+    return pending.client_id
 
 
 class OAuthRequestLogMiddleware(BaseHTTPMiddleware):
@@ -88,23 +110,37 @@ class OAuthRequestLogMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         params: dict[str, list[str]] = parse_qs(request.url.query)
+        client_id: str | None = None
+        client_name: str | None = None
+        redirect: str | None = None
+        content_type = request.headers.get("content-type", "")
         if request.method == "POST" and step in ("authorize", "token"):
-            content_type = request.headers.get("content-type", "")
             if "application/x-www-form-urlencoded" in content_type:
                 body = await request.body()
                 params = {**params, **parse_qs(body.decode("utf-8", "replace"))}
+        elif request.method == "POST" and "json" in content_type:
+            payload = _json_object(await request.body())
+            if step == "register":
+                # Registration fails before a client_id exists, so log what the
+                # client says it is and where it wants to redirect.
+                client_name = _short(payload.get("client_name"))
+                uris = payload.get("redirect_uris")
+                if isinstance(uris, list) and uris:
+                    redirect = redirect_fingerprint(uris[0])
+            elif step == "connect_complete":
+                client_id = _pending_client_id(payload)
 
         response = await call_next(request)
 
         error: str | None = None
         if response.status_code >= 400:
-            body, response = await _json_body_and_response(response)
+            body, response = await buffered_json_body(response)
             error = _error_from_json(body) or f"http_{response.status_code}"
         elif step == "authorize":
             error = _error_from_redirect(response)
 
-        client_id = _first(params, "client_id")
-        client_name = _client_name(client_id)
+        client_id = client_id or _first(params, "client_id")
+        client_name = client_name or _client_name(client_id)
         outcome = "error" if error else "ok"
         report_oauth_step(step, outcome, error=error, client_name=client_name)
         fields: dict[str, object] = {
@@ -117,6 +153,7 @@ class OAuthRequestLogMiddleware(BaseHTTPMiddleware):
             "grant_type": _first(params, "grant_type") if step == "token" else None,
             "client_id": client_id,
             "client_name": client_name,
+            "redirect": redirect,
             "user_agent": request_user_agent(request),
         }
         logger.info(json.dumps(fields, separators=(",", ":")))

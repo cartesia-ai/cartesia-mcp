@@ -163,3 +163,73 @@ def test_report_oauth_step_emits_tagged_count(monkeypatch):
     assert b"error:invalid_grant" in sent[0]
     assert b"error:none" in sent[1]
     assert b"error:other" in sent[2]
+
+
+def test_failed_register_names_the_client_and_redirect_host(caplog):
+    with caplog.at_level(logging.INFO, logger="cartesia_mcp.mcp"):
+        _client().post(
+            "/register",
+            json={
+                "client_name": "Cursor",
+                "redirect_uris": ["https://evil.example/callback?x=1"],
+            },
+        )
+    payload = _payloads(caplog)[-1]
+    assert payload["error"] == "invalid_redirect_uri"
+    assert payload["client_name"] == "Cursor"
+    assert payload["redirect"] == "https://evil.example"
+
+
+def test_connect_complete_names_the_pending_client(caplog):
+    from mcp.server.auth.provider import AuthorizationParams
+    from mcp.shared.auth import OAuthClientInformationFull
+    from pydantic import AnyUrl
+
+    from cartesia_mcp.oauth_store import MemoryBackend, oauth_store
+
+    oauth_store.use_backend(MemoryBackend())
+    oauth_store.clear()
+    oauth_store.register_client(
+        OAuthClientInformationFull(
+            client_id="c-connect",
+            client_secret=None,
+            redirect_uris=[AnyUrl("cursor://callback")],
+            client_name="Cursor",
+            token_endpoint_auth_method="none",
+        )
+    )
+    session_id, connect_token = oauth_store.create_pending_session(
+        "c-connect",
+        AuthorizationParams(
+            state="s",
+            scopes=["mcp"],
+            code_challenge="challenge",
+            redirect_uri=AnyUrl("cursor://callback"),
+            redirect_uri_provided_explicitly=True,
+            resource=None,
+        ),
+    )
+
+    async def _complete(_: Request) -> JSONResponse:
+        oauth_store.pop_pending(session_id)
+        return JSONResponse({"redirect_url": "cursor://callback?code=x"})
+
+    app = Starlette(
+        routes=[Route("/internal/oauth/complete", endpoint=_complete, methods=["POST"])]
+    )
+    app.add_middleware(OAuthRequestLogMiddleware)
+    with caplog.at_level(logging.INFO, logger="cartesia_mcp.mcp"):
+        TestClient(app).post(
+            "/internal/oauth/complete",
+            json={
+                "session_id": session_id,
+                "connect_token": connect_token,
+                "cartesia_credential": "sk_car_secretvalue",
+            },
+        )
+    payload = _payloads(caplog)[-1]
+    assert payload["step"] == "connect_complete"
+    assert payload["client_id"] == "c-connect"
+    assert payload["client_name"] == "Cursor"
+    assert "sk_car_secretvalue" not in json.dumps(payload)
+    assert connect_token not in json.dumps(payload)
