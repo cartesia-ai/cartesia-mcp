@@ -743,7 +743,7 @@ def test_ok_tool_call_records_activity_for_the_org(monkeypatch):
     seen: list[tuple] = []
     monkeypatch.setattr(
         "cartesia_mcp.mcp_request_log.record_successful_tool_call",
-        lambda owner, client: seen.append((owner, client)),
+        lambda owner, client, **kw: seen.append((owner, client, kw)),
     )
     _client_app().post(
         "/mcp",
@@ -756,3 +756,4 @@ def test_ok_tool_call_records_activity_for_the_org(monkeypatch):
         },
     )
     assert len(seen) == 1 and seen[0][0]
+    assert seen[0][2]["tool"] == "list_voices" and seen[0][2]["user_id"]

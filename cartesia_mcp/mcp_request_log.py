@@ -275,7 +275,12 @@ class McpRequestLogMiddleware(BaseHTTPMiddleware):
                 fields["outcome"] = outcome
                 fields["duration_ms"] = round(duration_ms)
                 if outcome == "ok":
-                    record_successful_tool_call(identity.owner_id, mcp_client)
+                    record_successful_tool_call(
+                        identity.owner_id,
+                        mcp_client,
+                        user_id=identity.user_id,
+                        tool=tool_name,
+                    )
             logger.info(json.dumps(fields, separators=(",", ":")))
 
         if tool_name is None:

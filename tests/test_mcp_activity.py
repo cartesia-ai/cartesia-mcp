@@ -59,3 +59,71 @@ def test_no_owner_or_store_failure_sends_nothing(monkeypatch):
     monkeypatch.setattr(oauth_store, "mark_first", _boom)
     mcp_activity.record_successful_tool_call("org_a", "Cursor")
     assert sent == []
+
+
+def test_first_call_per_user_and_client_reports_to_backend(monkeypatch):
+    _capture(monkeypatch)
+    reported: list[tuple] = []
+    monkeypatch.setattr(
+        mcp_activity, "report_first_user_call", lambda *a: reported.append(a)
+    )
+    for _ in range(2):
+        mcp_activity.record_successful_tool_call(
+            "org_a", "Cursor", user_id="user_1", tool="text_to_speech"
+        )
+    mcp_activity.record_successful_tool_call(
+        "org_a", "Cursor", user_id="user_2", tool="list_voices"
+    )
+    mcp_activity.record_successful_tool_call("org_a", "Cursor")
+    assert reported == [
+        ("user_1", "org_a", "Cursor", "text_to_speech"),
+        ("user_2", "org_a", "Cursor", "list_voices"),
+    ]
+
+
+def test_backend_post_sends_secret_and_body(monkeypatch):
+    posted: list[dict] = []
+
+    class _Resp:
+        def raise_for_status(self) -> None:
+            return None
+
+    def _post(url, *, json, headers, timeout):
+        posted.append({"url": url, "json": json, "auth": headers["Authorization"]})
+        return _Resp()
+
+    monkeypatch.setenv("MCP_INTERNAL_SECRET", "s3cret")
+    monkeypatch.setenv("BACKEND_URL", "https://backend.example/")
+    monkeypatch.setattr(mcp_activity.httpx, "post", _post)
+
+    class _Inline:
+        def __init__(self, target, args, daemon):
+            self._run = lambda: target(*args)
+
+        def start(self) -> None:
+            self._run()
+
+    monkeypatch.setattr(mcp_activity.threading, "Thread", _Inline)
+    mcp_activity.report_first_user_call("user_1", "org_a", "Cursor", "tts")
+    assert posted == [
+        {
+            "url": "https://backend.example/mcp/activity",
+            "json": {
+                "user_id": "user_1",
+                "owner_id": "org_a",
+                "mcp_client": "Cursor",
+                "tool": "tts",
+            },
+            "auth": "Bearer s3cret",
+        }
+    ]
+
+
+def test_backend_post_needs_the_internal_secret(monkeypatch):
+    monkeypatch.delenv("MCP_INTERNAL_SECRET", raising=False)
+    monkeypatch.setattr(
+        mcp_activity.threading,
+        "Thread",
+        lambda **_kw: (_ for _ in ()).throw(AssertionError("must not start")),
+    )
+    mcp_activity.report_first_user_call("user_1", "org_a", "Cursor", "tts")

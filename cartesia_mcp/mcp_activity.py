@@ -8,6 +8,11 @@ Two DogStatsD counters, each sent at most once per org and client:
 - ``mcp.owners.active``: the org's first successful tool call from this
   client on this UTC day, so a daily sum is daily active orgs per client.
 
+A user's first successful tool call from a client is also reported to the
+product backend (``POST /mcp/activity``), which sends
+``mcp_first_tool_call_succeeded`` to Mixpanel if the user consented to
+analytics. That links MCP use to product experiment cohorts.
+
 Dedup keys live in the hosted OAuth store (Redis in production), so counts
 hold across replicas and restarts. Org ids go only into store keys, never
 into metric tags.
@@ -16,8 +21,12 @@ into metric tags.
 from __future__ import annotations
 
 import logging
+import threading
 from datetime import UTC, datetime
 
+import httpx
+
+from cartesia_mcp.config import env_or_none
 from cartesia_mcp.mcp_host_client import dogstatsd_mcp_client_tag
 from cartesia_mcp.mcp_session_guard import _dogstatsd_send
 from cartesia_mcp.oauth_store import oauth_store
@@ -28,7 +37,42 @@ ACTIVATED_TTL_SECONDS = 400 * 24 * 3600
 ACTIVE_TTL_SECONDS = 2 * 24 * 3600
 
 
-def record_successful_tool_call(owner_id: str | None, mcp_client: str | None) -> None:
+def _post_activity(body: dict[str, str], secret: str) -> None:
+    base = env_or_none("BACKEND_URL") or "https://backend.cartesia.ai"
+    try:
+        httpx.post(
+            f"{base.rstrip('/')}/mcp/activity",
+            json=body,
+            headers={"Authorization": f"Bearer {secret}"},
+            timeout=5.0,
+        ).raise_for_status()
+    except httpx.HTTPError as exc:
+        logger.warning("mcp_activity_post_failed: %s", type(exc).__name__)
+
+
+def report_first_user_call(
+    user_id: str, owner_id: str, client_tag: str, tool: str
+) -> None:
+    """Report to the backend off the request path; failures are only logged."""
+    secret = env_or_none("MCP_INTERNAL_SECRET")
+    if secret is None:
+        return
+    body = {
+        "user_id": user_id,
+        "owner_id": owner_id,
+        "mcp_client": client_tag,
+        "tool": tool,
+    }
+    threading.Thread(target=_post_activity, args=(body, secret), daemon=True).start()
+
+
+def record_successful_tool_call(
+    owner_id: str | None,
+    mcp_client: str | None,
+    *,
+    user_id: str | None = None,
+    tool: str | None = None,
+) -> None:
     if not owner_id:
         return
     client_tag = dogstatsd_mcp_client_tag(mcp_client)
@@ -41,6 +85,10 @@ def record_successful_tool_call(owner_id: str | None, mcp_client: str | None) ->
         first_today = oauth_store.mark_first(
             f"active:{day}:{owner_id}:{client_tag}", ttl_seconds=ACTIVE_TTL_SECONDS
         )
+        first_for_user = bool(user_id) and oauth_store.mark_first(
+            f"activated-user:{user_id}:{client_tag}",
+            ttl_seconds=ACTIVATED_TTL_SECONDS,
+        )
     except Exception:  # noqa: BLE001 - analytics must never fail a tool call
         logger.warning("mcp_activity_store_failed", exc_info=True)
         return
@@ -48,3 +96,5 @@ def record_successful_tool_call(owner_id: str | None, mcp_client: str | None) ->
         _dogstatsd_send("mcp.owners.activated", 1, "c", extra_tags=tags)
     if first_today:
         _dogstatsd_send("mcp.owners.active", 1, "c", extra_tags=tags)
+    if first_for_user and user_id:
+        report_first_user_call(user_id, owner_id, client_tag, tool or "other")
