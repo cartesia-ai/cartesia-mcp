@@ -22,6 +22,7 @@ from cartesia_mcp.mcp_host_client import (
 )
 from cartesia_mcp.mcp_http import (
     bearer_token,
+    buffered_json_body,
     is_mcp_path,
     jsonrpc_client_info_from_body,
     jsonrpc_method_from_body,
@@ -77,9 +78,6 @@ def mcp_request_identity(request: Request) -> McpRequestIdentity:
     return McpRequestIdentity(auth="invalid")
 
 
-_MAX_TOOL_RESULT_BYTES = 256 * 1024
-
-
 def tool_call_outcome(status: int, body: bytes | None) -> str:
     """Classify a tools/call HTTP response. Does not read streaming bodies."""
     if status >= 400:
@@ -101,50 +99,6 @@ def tool_call_outcome(status: int, body: bytes | None) -> str:
     if isinstance(result, dict) and result.get("isError") is True:
         return "tool_error"
     return "ok"
-
-
-def _rebuild_response(response: Response, data: bytes) -> Response:
-    headers = dict(response.headers)
-    headers.pop("content-length", None)
-    return Response(
-        content=data,
-        status_code=response.status_code,
-        headers=headers,
-        background=getattr(response, "background", None),
-    )
-
-
-async def _json_body_and_response(response: Response) -> tuple[bytes | None, Response]:
-    """Buffer a JSON tool result so the log can see isError, then return those bytes."""
-    content_type = response.headers.get("content-type", "")
-    if "json" not in content_type:
-        return None, response
-    existing = getattr(response, "body", None)
-    iterator = getattr(response, "body_iterator", None)
-    if (
-        isinstance(existing, (bytes, bytearray, memoryview))
-        and existing
-        and iterator is None
-    ):
-        return bytes(existing), response
-    if iterator is None:
-        return None, response
-    chunks: list[bytes] = []
-    total = 0
-    truncated = False
-    async for chunk in iterator:
-        piece = bytes(chunk)
-        chunks.append(piece)
-        total += len(piece)
-        if total > _MAX_TOOL_RESULT_BYTES:
-            truncated = True
-            break
-    if truncated:
-        async for chunk in iterator:
-            chunks.append(bytes(chunk))
-        return None, _rebuild_response(response, b"".join(chunks))
-    data = b"".join(chunks)
-    return data or None, _rebuild_response(response, data)
 
 
 ORIGIN_SECRET_HEADER = "x-origin-secret"
@@ -211,7 +165,7 @@ class McpRequestLogMiddleware(BaseHTTPMiddleware):
 
         outcome: str | None = None
         if tool_name is not None:
-            body, response = await _json_body_and_response(response)
+            body, response = await buffered_json_body(response)
             outcome = tool_call_outcome(response.status_code, body)
             report_tool_call(tool_name, outcome, mcp_client=mcp_client)
         if response.status_code == 401:
