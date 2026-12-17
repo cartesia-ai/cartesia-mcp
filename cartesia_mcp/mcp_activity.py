@@ -8,10 +8,11 @@ Two DogStatsD counters, each sent at most once per org and client:
 - ``mcp.owners.active``: the org's first successful tool call from this
   client on this UTC day, so a daily sum is daily active orgs per client.
 
-A user's first successful tool call from a client is also reported to the
-product backend (``POST /mcp/activity``), which sends
-``mcp_first_tool_call_succeeded`` to Mixpanel if the user consented to
-analytics. That links MCP use to product experiment cohorts.
+Per user and client, the first successful tool call ever (``first_tool_call``)
+and the first on each UTC day (``active_day``) are also reported to the
+product backend (``POST /mcp/activity``), which sends them to Mixpanel if the
+user consented to analytics. That gives activation and retention per
+experiment cohort.
 
 Dedup keys live in the hosted OAuth store (Redis in production), so counts
 hold across replicas and restarts. Org ids go only into store keys, never
@@ -50,14 +51,15 @@ def _post_activity(body: dict[str, str], secret: str) -> None:
         logger.warning("mcp_activity_post_failed: %s", type(exc).__name__)
 
 
-def report_first_user_call(
-    user_id: str, owner_id: str, client_tag: str, tool: str
+def report_user_activity(
+    activity: str, user_id: str, owner_id: str, client_tag: str, tool: str
 ) -> None:
     """Report to the backend off the request path; failures are only logged."""
     secret = env_or_none("MCP_INTERNAL_SECRET")
     if secret is None:
         return
     body = {
+        "activity": activity,
         "user_id": user_id,
         "owner_id": owner_id,
         "mcp_client": client_tag,
@@ -89,6 +91,10 @@ def record_successful_tool_call(
             f"activated-user:{user_id}:{client_tag}",
             ttl_seconds=ACTIVATED_TTL_SECONDS,
         )
+        first_today_for_user = bool(user_id) and oauth_store.mark_first(
+            f"active-user:{day}:{user_id}:{client_tag}",
+            ttl_seconds=ACTIVE_TTL_SECONDS,
+        )
     except Exception:  # noqa: BLE001 - analytics must never fail a tool call
         logger.warning("mcp_activity_store_failed", exc_info=True)
         return
@@ -96,5 +102,12 @@ def record_successful_tool_call(
         _dogstatsd_send("mcp.owners.activated", 1, "c", extra_tags=tags)
     if first_today:
         _dogstatsd_send("mcp.owners.active", 1, "c", extra_tags=tags)
-    if first_for_user and user_id:
-        report_first_user_call(user_id, owner_id, client_tag, tool or "other")
+    if user_id:
+        for activity, first in (
+            ("first_tool_call", first_for_user),
+            ("active_day", first_today_for_user),
+        ):
+            if first:
+                report_user_activity(
+                    activity, user_id, owner_id, client_tag, tool or "other"
+                )

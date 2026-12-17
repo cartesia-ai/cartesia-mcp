@@ -61,11 +61,11 @@ def test_no_owner_or_store_failure_sends_nothing(monkeypatch):
     assert sent == []
 
 
-def test_first_call_per_user_and_client_reports_to_backend(monkeypatch):
+def test_first_call_and_day_per_user_and_client_report_to_backend(monkeypatch):
     _capture(monkeypatch)
     reported: list[tuple] = []
     monkeypatch.setattr(
-        mcp_activity, "report_first_user_call", lambda *a: reported.append(a)
+        mcp_activity, "report_user_activity", lambda *a: reported.append(a)
     )
     for _ in range(2):
         mcp_activity.record_successful_tool_call(
@@ -76,9 +76,38 @@ def test_first_call_per_user_and_client_reports_to_backend(monkeypatch):
     )
     mcp_activity.record_successful_tool_call("org_a", "Cursor")
     assert reported == [
-        ("user_1", "org_a", "Cursor", "text_to_speech"),
-        ("user_2", "org_a", "Cursor", "list_voices"),
+        ("first_tool_call", "user_1", "org_a", "Cursor", "text_to_speech"),
+        ("active_day", "user_1", "org_a", "Cursor", "text_to_speech"),
+        ("first_tool_call", "user_2", "org_a", "Cursor", "list_voices"),
+        ("active_day", "user_2", "org_a", "Cursor", "list_voices"),
     ]
+
+
+def test_next_day_reports_active_day_only(monkeypatch):
+    _capture(monkeypatch)
+    reported: list[str] = []
+    monkeypatch.setattr(
+        mcp_activity,
+        "report_user_activity",
+        lambda activity, *_a: reported.append(activity),
+    )
+    mcp_activity.record_successful_tool_call(
+        "org_a", "Cursor", user_id="user_1", tool="t"
+    )
+    reported.clear()
+
+    class _Tomorrow:
+        @staticmethod
+        def now(_tz):
+            from datetime import UTC, datetime, timedelta
+
+            return datetime.now(UTC) + timedelta(days=1)
+
+    monkeypatch.setattr(mcp_activity, "datetime", _Tomorrow)
+    mcp_activity.record_successful_tool_call(
+        "org_a", "Cursor", user_id="user_1", tool="t"
+    )
+    assert reported == ["active_day"]
 
 
 def test_backend_post_sends_secret_and_body(monkeypatch):
@@ -104,11 +133,12 @@ def test_backend_post_sends_secret_and_body(monkeypatch):
             self._run()
 
     monkeypatch.setattr(mcp_activity.threading, "Thread", _Inline)
-    mcp_activity.report_first_user_call("user_1", "org_a", "Cursor", "tts")
+    mcp_activity.report_user_activity("active_day", "user_1", "org_a", "Cursor", "tts")
     assert posted == [
         {
             "url": "https://backend.example/mcp/activity",
             "json": {
+                "activity": "active_day",
                 "user_id": "user_1",
                 "owner_id": "org_a",
                 "mcp_client": "Cursor",
@@ -126,4 +156,6 @@ def test_backend_post_needs_the_internal_secret(monkeypatch):
         "Thread",
         lambda **_kw: (_ for _ in ()).throw(AssertionError("must not start")),
     )
-    mcp_activity.report_first_user_call("user_1", "org_a", "Cursor", "tts")
+    mcp_activity.report_user_activity(
+        "first_tool_call", "user_1", "org_a", "Cursor", "tts"
+    )
