@@ -168,10 +168,13 @@ def get_agent(
         - Per-caller context: reference `{{name}}` in instructions or the
           initial message, pass values when the call starts, and put sample
           values in `config.dynamic_variable_placeholders` for test calls.
-        - Ending, transferring, DTMF, voicemail detection, and verbatim
-          disclosures (`say_verbatim`) are built in: enable them under
+        - Ending, transferring, DTMF, voicemail detection, skipping a turn, and
+          verbatim disclosures (`say_verbatim`) are built in: enable them under
           `config.system_tools`. Use `say_verbatim` for consent or legal
-          messages that must be said word for word without interruption.
+          messages that must be said word for word without interruption. It
+          needs `messages` (1 to 5, each with `name`, `condition`, and `text`),
+          so `{}` won't enable it. Voicemail and `say_verbatim` text can
+          reference `{{name}}` too.
         - `config.tools` takes ids from `create_agent_tool` or `list_agent_tools`.
         - `config.knowledge_base_folders` and `config.knowledge_base_documents`
           take ids from `list_knowledge_folders` and `list_knowledge_documents`.
@@ -211,7 +214,8 @@ def create_agent(
         Update a Managed Agent. Send only the fields to change.
 
         Inside `config`, list and map fields (`tools`, `keyterms`,
-        `knowledge_base_documents`, `dynamic_variable_placeholders`, ...)
+        `knowledge_base_documents`, `dynamic_variable_placeholders`,
+        `system_tools.say_verbatim.messages`, ...)
         replace the existing value, so send the full list. Call `get_agent`
         first when editing one. To add or remove one tool or knowledge id,
         use `attach_agent_tool`, `detach_agent_tool`, `attach_knowledge_folder`,
@@ -2012,9 +2016,12 @@ def delete_phone_provider(
 
         `from_number_id` comes from `list_phone_numbers`. Each entry in
         `outbound_calls` has `to_number` in E.164 format and optional
-        `dynamic_variables` for the agent's welcome message. Each result in
-        `calls` has an `agent_call_id` for `get_agent_call`, or an `error`. For
-        many numbers use `create_call_batch`.
+        `dynamic_variables` that fill `{{name}}` references in the agent's
+        config, such as the welcome message, instructions, or a per-call
+        voicemail message (set `config.system_tools.voicemail_detection.message`
+        to `{{voicemail_message}}`; an empty value hangs up without a message).
+        Each result in `calls` has an `agent_call_id` for `get_agent_call`, or
+        an `error`. For many numbers use `create_call_batch`.
         """,
 )
 def create_agent_calls(

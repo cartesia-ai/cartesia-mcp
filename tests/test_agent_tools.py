@@ -424,6 +424,56 @@ def test_update_agent_sends_webhook_ids_through_the_tool(api: Api) -> None:
     }
 
 
+def test_update_agent_sends_say_verbatim_and_voicemail_variable_through_the_tool(
+    api: Api,
+) -> None:
+    # Tool inputs are typed with SDK TypedDicts, and pydantic drops keys they
+    # don't declare. This fails if the SDK pin loses `say_verbatim`.
+    system_tools = {
+        "say_verbatim": {
+            "interruptions": "ignore",
+            "messages": [
+                {
+                    "name": "recording_consent",
+                    "condition": "Before asking for personal information",
+                    "text": "This call may be recorded. Is that okay?",
+                }
+            ],
+        },
+        "voicemail_detection": {"message": "{{voicemail_message}}"},
+    }
+    api.on("PATCH", "/v1/agents/agent_1", AGENT)
+
+    asyncio.run(
+        server.mcp.call_tool(
+            "update_agent",
+            {"agent_id": "agent_1", "config": {"system_tools": system_tools}},
+        )
+    )
+
+    assert json.loads(api.last.content) == {"config": {"system_tools": system_tools}}
+
+
+def test_create_agent_sends_say_verbatim_through_the_tool(api: Api) -> None:
+    say_verbatim = {
+        "messages": [
+            {"name": "ai_disclosure", "condition": "At the start", "text": "I'm an AI."}
+        ]
+    }
+    api.on("POST", "/v1/agents", AGENT)
+
+    asyncio.run(
+        server.mcp.call_tool(
+            "create_agent",
+            {"name": "Support", "config": {"system_tools": {"say_verbatim": say_verbatim}}},
+        )
+    )
+
+    assert json.loads(api.last.content)["config"] == {
+        "system_tools": {"say_verbatim": say_verbatim}
+    }
+
+
 def test_update_agent_requires_a_change(api: Api) -> None:
     with pytest.raises(ValueError, match="at least one"):
         agents.update_agent("agent_1")
