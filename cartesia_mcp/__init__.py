@@ -1,3 +1,3 @@
 """Cartesia MCP Server package."""
 
-__version__ = "1.14.2"
+__version__ = "1.17.0"

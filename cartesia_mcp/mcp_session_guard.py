@@ -128,6 +128,51 @@ def report_tool_call(
     )
 
 
+_AUTH_REJECT_REASONS = frozenset({"missing", "invalid", "api_key", "oauth"})
+
+
+def report_auth_rejected(reason: str, *, mcp_client: str | None = None) -> None:
+    """Count a 401 on /mcp. reason:missing is the normal OAuth challenge;
+    reason:invalid means a stale or unknown token, a real auth failure."""
+    safe_reason = reason if reason in _AUTH_REJECT_REASONS else "invalid"
+    _dogstatsd_send(
+        "mcp.auth.rejected",
+        1,
+        "c",
+        extra_tags=[
+            f"reason:{safe_reason}",
+            f"mcp_client:{dogstatsd_mcp_client_tag(mcp_client)}",
+        ],
+    )
+
+
+_OAUTH_ERROR_TAG = re.compile(r"^[a-z0-9_]{1,48}$")
+
+
+def report_oauth_step(
+    step: str,
+    outcome: str,
+    *,
+    error: str | None = None,
+    client_name: str | None = None,
+) -> None:
+    """Count one hosted OAuth step (register/authorize/token/connect_complete)."""
+    safe_error = "none"
+    if error:
+        safe_error = error if _OAUTH_ERROR_TAG.fullmatch(error) else "other"
+    _dogstatsd_send(
+        "mcp.oauth.steps",
+        1,
+        "c",
+        extra_tags=[
+            f"step:{step}",
+            f"outcome:{outcome}",
+            f"error:{safe_error}",
+            f"mcp_client:{dogstatsd_mcp_client_tag(client_name)}",
+        ],
+    )
+
+
 def report_session_metrics(active: int, *, evicted: int = 0) -> None:
     _dogstatsd_send("mcp.sessions.active", active, "g")
     _dogstatsd_send("mcp.sessions.cap", MCP_MAX_CONCURRENT_SESSIONS, "g")

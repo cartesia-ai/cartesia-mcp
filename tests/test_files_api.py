@@ -1,7 +1,10 @@
+from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import httpx
 import pytest
+from cartesia import Cartesia
 
 import cartesia_mcp.extra_api as extra_api
 import cartesia_mcp.server as server
@@ -180,6 +183,39 @@ def test_with_download_format_appends_query() -> None:
         "https://files.cartesia.ai/link/link_abc",
         "playback",
     ) == "https://files.cartesia.ai/link/link_abc?format=playback"
+
+
+@pytest.mark.parametrize(
+    ("fetch", "endpoint"),
+    [(extra_api.get_file_info, "info"), (extra_api.download_file_bytes, "download")],
+)
+def test_file_id_stays_inside_files_path(
+    fetch: Callable[[Cartesia, str], object],
+    endpoint: str,
+    prod_files_base_url: None,
+) -> None:
+    requested: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requested.append(str(request.url))
+        return httpx.Response(200, json={})
+
+    client = Cartesia(
+        api_key="test",
+        http_client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+
+    fetch(client, "file_abc")
+    fetch(client, "../etc/passwd")
+    fetch(client, "file_abc?x=1#y")
+    with pytest.raises(ValueError, match="dot-segment"):
+        fetch(client, "..")
+
+    assert requested == [
+        f"https://files.cartesia.ai/files/file_abc/{endpoint}",
+        f"https://files.cartesia.ai/files/..%2Fetc%2Fpasswd/{endpoint}",
+        f"https://files.cartesia.ai/files/file_abc%3Fx=1%23y/{endpoint}",
+    ]
 
 
 @patch("cartesia_mcp.extra_api._files_url")

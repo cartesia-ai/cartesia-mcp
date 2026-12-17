@@ -27,17 +27,18 @@ from cartesia.types import (
     VoiceAccent,
     VoiceMetadata,
 )
-from cartesia.types.shared.word_timestamps import WordTimestamps
 from cartesia.types.stt_transcribe_response import Word as SttWord
 from cartesia.types.tts_generate_params import OutputFormat
 from mcp.server.apps import client_supports_apps
 from mcp.server.mcpserver import Context
+from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
 from cartesia_mcp import (
     agents,  # noqa: F401 -- registers the Managed Agents tools
     extra_api,
     mcp_app,
+    skills,  # noqa: F401 -- registers the skill tools
 )
 from cartesia_mcp.api_version import CARTESIA_VERSION
 from cartesia_mcp.client_headers import get_package_version
@@ -129,18 +130,6 @@ def _merge_extra_body(
         sdk_kwargs["extra_body"] = extra_fields
 
 
-def _stt_words_from_timestamps(
-    word_timestamp_groups: typing.Optional[typing.Sequence[WordTimestamps]],
-) -> typing.Optional[typing.List[SttWord]]:
-    if not word_timestamp_groups:
-        return None
-    words: list[SttWord] = []
-    for group in word_timestamp_groups:
-        for word, start, end in zip(group.words, group.start, group.end):
-            words.append(SttWord(word=word, start=start, end=end))
-    return words or None
-
-
 def _wants_word_timestamps(
     timestamp_granularities: typing.Optional[typing.Sequence[typing.Literal["word"]]],
 ) -> bool:
@@ -166,7 +155,7 @@ def _resolve_tts_output_dest(
     if not path:
         return None
     if _is_hosted:
-        raise ValueError(
+        raise ToolError(
             "output_path is only supported with the local Cartesia MCP server "
             "(stdio / uvx). On hosted MCP (mcp.cartesia.ai), omit output_path and "
             "use file_id / download_url, or run the local server to write into "
@@ -177,13 +166,13 @@ def _resolve_tts_output_dest(
         dest = Path.cwd() / dest
     dest = dest.resolve()
     if dest.exists() and dest.is_dir():
-        raise ValueError(
+        raise ToolError(
             f"output_path '{path}' is a directory; pass a file path "
             f"(for example '{dest / f'audio.{extension}'}')."
         )
     dest.parent.mkdir(parents=True, exist_ok=True)
     if not os.access(dest.parent, os.W_OK):
-        raise ValueError(f"Cannot write to directory {dest.parent}")
+        raise ToolError(f"Cannot write to directory {dest.parent}")
     return dest
 
 
@@ -366,7 +355,7 @@ def _resolve_audio_input(
     path = file_path.strip() if isinstance(file_path, str) else ""
     cloud_id = file_id.strip() if isinstance(file_id, str) else ""
     if path and cloud_id:
-        raise ValueError("Pass file_id or file_path, not both.")
+        raise ToolError("Pass file_id or file_path, not both.")
     if cloud_id:
         output_path, _filename = _cloud_file_on_disk(cloud_id)
         return str(output_path)
@@ -375,20 +364,20 @@ def _resolve_audio_input(
         if _is_hosted:
             _log_hosted_file_path(tool or "other", resolved)
         if _is_hosted and not _is_hosted_output_file(resolved):
-            raise ValueError(
+            raise ToolError(
                 f"Path '{path}' was not found on the MCP server. When using the "
                 "hosted Cartesia MCP server (mcp.cartesia.ai), pass file_id from "
                 "text_to_speech or download_file — a path on your computer is not "
                 "visible to this server."
             )
         if not resolved.exists():
-            raise ValueError(
+            raise ToolError(
                 f"Local file '{path}' does not exist on this MCP server."
             )
         if not resolved.is_file():
-            raise ValueError(f"'{path}' is not a file.")
+            raise ToolError(f"'{path}' is not a file.")
         return str(resolved.resolve())
-    raise ValueError(
+    raise ToolError(
         "Pass file_id (a Cartesia cloud file) or file_path "
         "(an absolute path on this MCP server)."
     )
@@ -638,8 +627,10 @@ def get_voice(
 @mcp.tool(
     annotations=_destructive_tool("Update voice"),
     description="""
-        Replace a voice's name and description. Fetch it with `get_voice` first
-        and preserve the current value of either field the user did not ask to change.
+        Update a voice's name, description, or sharing; omitted fields stay unchanged.
+        Set `access` to `public` to share the voice: any Cartesia user with its ID can
+        then use it, for example on a third-party platform. Set `private` to stop
+        sharing. Confirm with the user before making a voice public.
         """)
 def update_voice(
     voice_id: typing.Annotated[
@@ -647,18 +638,29 @@ def update_voice(
         Field(min_length=1, description="The ID of the voice to update."),
     ],
     name: typing.Annotated[
-        str,
+        typing.Optional[str],
         Field(description="The name of the voice."),
-    ],
+    ] = None,
     description: typing.Annotated[
-        str,
+        typing.Optional[str],
         Field(description="The description of the voice."),
-    ],
+    ] = None,
+    access: typing.Annotated[
+        typing.Optional[typing.Literal["public", "private"]],
+        Field(
+            description="Who can use the voice. `private` is your organization only; `public` is anyone with the voice ID."
+        ),
+    ] = None,
 ) -> Voice:
+    if name is None and description is None and access is None:
+        raise ToolError(
+            "At least one of `name`, `description`, or `access` must be provided."
+        )
     voice = _api_client().voices.update(
         id=voice_id,
-        name=name,
-        description=description,
+        name=name if name is not None else omit,
+        description=description if description is not None else omit,
+        access=access if access is not None else omit,
     )
     return coerce_null_voice_locales(voice)
 
@@ -873,6 +875,12 @@ def clone_voice(
         typing.Optional[VoiceAccent],
         Field(description="Catalog accent id from GET /accents (for example `southern-us` or `parisian`). Display names are rejected on this API version. Omit to leave unset."),
     ] = None,
+    access: typing.Annotated[
+        typing.Optional[typing.Literal["public", "private"]],
+        Field(
+            description="Who can use the voice. `private` (default) is your organization only; `public` is anyone with the voice ID. Confirm with the user before making a voice public."
+        ),
+    ] = None,
 ) -> VoiceMetadata:
     source = _resolve_audio_input(file_path, file_id, tool="clone_voice")
     clone_kwargs: dict[str, typing.Any] = {}
@@ -884,6 +892,7 @@ def clone_voice(
             language=language,
             description=description,
             accent=accent if accent is not None else omit,
+            access=access if access is not None else omit,
             **clone_kwargs,
         )
 
@@ -1060,7 +1069,7 @@ def _speech_to_text_stream_manual_finalize(
                 if event.is_final:
                     full_text += event.text
                     if _wants_word_timestamps(timestamp_granularities) and event.words:
-                        words = _stt_words_from_timestamps(event.words)
+                        words = list(event.words)
                 if event.duration is not None:
                     duration = event.duration
                 if event.language is not None:
@@ -1286,11 +1295,12 @@ def list_pronunciation_dicts(
 
 def _pronunciation_dict_items_for_sdk(
     items: typing.Sequence[PronunciationDictItemParams],
-) -> list[dict[str, typing.Any]]:
+) -> list[PronunciationDictItemParams]:
+    # Keep MCP's case-insensitive default even though the API defaults to true.
     return [
         {
             "text": item["text"],
-            "alias": item["pronunciation"],
+            "pronunciation": item["pronunciation"],
             "case_sensitive": item.get("case_sensitive", False),
         }
         for item in items
@@ -1300,7 +1310,8 @@ def _pronunciation_dict_items_for_sdk(
 @mcp.tool(
     annotations=_additive_tool("Create pronunciation dictionary"),
     description="""
-        Create a pronunciation dictionary.
+        Create a pronunciation dictionary. Set `access` to `public` only after the
+        user confirms sharing: anyone with the dictionary ID can then use it.
         """)
 def create_pronunciation_dict(
     name: typing.Annotated[
@@ -1311,10 +1322,22 @@ def create_pronunciation_dict(
         typing.Optional[typing.Sequence[PronunciationDictItemParams]],
         Field(description="Mappings of `text` to `pronunciation` (IPA or sounds-like). Optional `case_sensitive` (default false): when false, match every capitalization of `text` on Sonic 3.6."),
     ] = None,
+    description: typing.Annotated[
+        typing.Optional[str],
+        Field(description="Description of the pronunciation dictionary."),
+    ] = None,
+    access: typing.Annotated[
+        typing.Optional[typing.Literal["public", "private"]],
+        Field(
+            description="Who can use the dictionary. `private` (default) is your organization only; `public` is anyone with the dictionary ID."
+        ),
+    ] = None,
 ) -> dict[str, typing.Any]:
     return mcp_app.client.pronunciation_dicts.create(
         name=name,
         items=_pronunciation_dict_items_for_sdk(items) if items is not None else omit,
+        description=description if description is not None else omit,
+        access=access if access is not None else omit,
     ).model_dump(mode="json")
 
 
@@ -1337,6 +1360,9 @@ def get_pronunciation_dict(
     description="""
         Update a pronunciation dictionary; omitted fields stay unchanged.
         Fetch it with `get_pronunciation_dict` before replacing its items.
+        Set `access` to `public` to share it: any Cartesia user with its ID can then
+        use it, for example from an external account. Set `private` to stop sharing.
+        Confirm with the user before making a dictionary public.
         """)
 def update_pronunciation_dict(
     dict_id: typing.Annotated[
@@ -1351,14 +1377,30 @@ def update_pronunciation_dict(
         typing.Optional[typing.Sequence[PronunciationDictItemParams]],
         Field(description="Complete replacement list of mappings; [] clears all items. Omit to preserve them. Optional `case_sensitive` defaults to false on each item."),
     ] = None,
+    description: typing.Annotated[
+        typing.Optional[str],
+        Field(description="New description for the pronunciation dictionary."),
+    ] = None,
+    access: typing.Annotated[
+        typing.Optional[typing.Literal["public", "private"]],
+        Field(
+            description="Who can use the dictionary. `private` is your organization only; `public` is anyone with the dictionary ID."
+        ),
+    ] = None,
 ) -> dict[str, typing.Any]:
-    if name is None and items is None:
-        raise ValueError("At least one of `name` or `items` must be provided.")
+    if name is None and items is None and description is None and access is None:
+        raise ToolError(
+            "At least one of `name`, `items`, `description`, or `access` must be provided."
+        )
     kwargs: dict[str, typing.Any] = {}
     if name is not None:
         kwargs["name"] = name
     if items is not None:
         kwargs["items"] = _pronunciation_dict_items_for_sdk(items)
+    if description is not None:
+        kwargs["description"] = description
+    if access is not None:
+        kwargs["access"] = access
     return mcp_app.client.pronunciation_dicts.update(dict_id, **kwargs).model_dump(mode="json")
 
 

@@ -156,23 +156,21 @@ def test_mcp_initialize_rate_limit_blocks_handshake_storm():
 
     blocked = client.post("/mcp", headers=headers, json=payload)
     assert blocked.status_code == 429
-    assert "session creation" in blocked.json()["error_description"]
+    assert "initialize rate limit" in blocked.json()["error_description"]
 
 
-def test_mcp_session_creation_limit_applies_without_initialize_method():
+def test_session_creation_limit_counts_only_initialize():
+    """Hosted /mcp is stateless: no request carries a session id, so only a real
+    initialize counts as a handshake."""
     _reset_store()
     client = _client()
     headers = {
-        "authorization": "Bearer mint-storm",
+        "authorization": "Bearer stateless-client",
         "x-forwarded-for": "198.51.100.77",
     }
     payload = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
-    for _ in range(MCP_INITIALIZE_RATE_LIMIT):
+    for _ in range(MCP_INITIALIZE_RATE_LIMIT + 3):
         assert client.post("/mcp", headers=headers, json=payload).status_code == 200
-
-    blocked = client.post("/mcp", headers=headers, json=payload)
-    assert blocked.status_code == 429
-    assert "session creation" in blocked.json()["error_description"]
 
 
 def test_modern_protocol_version_skips_session_creation_limit():
@@ -202,19 +200,24 @@ def test_handshake_protocol_version_counts_as_session_creation():
 
     blocked = client.post("/mcp", headers=headers, json=payload)
     assert blocked.status_code == 429
-    assert "session creation" in blocked.json()["error_description"]
+    assert "initialize rate limit" in blocked.json()["error_description"]
 
 
-def test_mcp_session_creation_limit_skips_existing_session():
+def test_initialize_limit_ignores_session_id_header():
+    """A made-up mcp-session-id must not exempt initialize from the limit."""
     _reset_store()
     client = _client()
     headers = _existing_session_headers(
         authorization="Bearer mint-storm",
         **{"x-forwarded-for": "198.51.100.78"},
     )
-    payload = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
-    for _ in range(MCP_INITIALIZE_RATE_LIMIT + 3):
+    payload = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}
+    for _ in range(MCP_INITIALIZE_RATE_LIMIT):
         assert client.post("/mcp", headers=headers, json=payload).status_code == 200
+
+    blocked = client.post("/mcp", headers=headers, json=payload)
+    assert blocked.status_code == 429
+    assert "initialize rate limit" in blocked.json()["error_description"]
 
 
 def test_mcp_unauthenticated_session_creation_uses_single_bucket():
@@ -227,7 +230,7 @@ def test_mcp_unauthenticated_session_creation_uses_single_bucket():
 
     blocked = client.post("/mcp", headers=headers, json=payload)
     assert blocked.status_code == 429
-    assert "session creation" in blocked.json()["error_description"]
+    assert "initialize rate limit" in blocked.json()["error_description"]
 
 
 def test_mcp_initialize_ip_rate_limit_blocks_shared_egress():

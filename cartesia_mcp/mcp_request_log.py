@@ -22,6 +22,7 @@ from cartesia_mcp.mcp_host_client import (
 )
 from cartesia_mcp.mcp_http import (
     bearer_token,
+    buffered_json_body,
     is_mcp_path,
     jsonrpc_client_info_from_body,
     jsonrpc_method_from_body,
@@ -30,7 +31,11 @@ from cartesia_mcp.mcp_http import (
     request_protocol_version,
     request_user_agent,
 )
-from cartesia_mcp.mcp_session_guard import bound_session_count, report_tool_call
+from cartesia_mcp.mcp_session_guard import (
+    bound_session_count,
+    report_auth_rejected,
+    report_tool_call,
+)
 from cartesia_mcp.oauth_store import oauth_store
 
 logger = logging.getLogger("cartesia_mcp.mcp")
@@ -38,17 +43,18 @@ logger = logging.getLogger("cartesia_mcp.mcp")
 
 @dataclass(frozen=True)
 class McpRequestIdentity:
+    auth: str  # missing, invalid, api_key or oauth
     owner_id: str | None = None
     user_id: str | None = None
     client_name: str | None = None
     oauth_redirect: str | None = None
-    auth: str | None = None
 
 
 def mcp_request_identity(request: Request) -> McpRequestIdentity:
     token = bearer_token(request)
     if token is None:
-        return McpRequestIdentity()
+        # Normal first step of OAuth: the client is challenged with a 401.
+        return McpRequestIdentity(auth="missing")
     stored = oauth_store.resolve_mcp_access_token(token)
     if stored is not None:
         client = oauth_store.get_client(stored.client_id)
@@ -67,10 +73,9 @@ def mcp_request_identity(request: Request) -> McpRequestIdentity:
         )
     if looks_like_cartesia_api_key(token):
         return McpRequestIdentity(auth="api_key")
-    return McpRequestIdentity()
-
-
-_MAX_TOOL_RESULT_BYTES = 256 * 1024
+    # Unknown, revoked or expired MCP access token: the client must refresh or sign in
+    # again. Expired tokens are not told apart; the store drops them at expiry.
+    return McpRequestIdentity(auth="invalid")
 
 
 def tool_call_outcome(status: int, body: bytes | None) -> str:
@@ -94,50 +99,6 @@ def tool_call_outcome(status: int, body: bytes | None) -> str:
     if isinstance(result, dict) and result.get("isError") is True:
         return "tool_error"
     return "ok"
-
-
-def _rebuild_response(response: Response, data: bytes) -> Response:
-    headers = dict(response.headers)
-    headers.pop("content-length", None)
-    return Response(
-        content=data,
-        status_code=response.status_code,
-        headers=headers,
-        background=getattr(response, "background", None),
-    )
-
-
-async def _json_body_and_response(response: Response) -> tuple[bytes | None, Response]:
-    """Buffer a JSON tool result so the log can see isError, then return those bytes."""
-    content_type = response.headers.get("content-type", "")
-    if "json" not in content_type:
-        return None, response
-    existing = getattr(response, "body", None)
-    iterator = getattr(response, "body_iterator", None)
-    if (
-        isinstance(existing, (bytes, bytearray, memoryview))
-        and existing
-        and iterator is None
-    ):
-        return bytes(existing), response
-    if iterator is None:
-        return None, response
-    chunks: list[bytes] = []
-    total = 0
-    truncated = False
-    async for chunk in iterator:
-        piece = bytes(chunk)
-        chunks.append(piece)
-        total += len(piece)
-        if total > _MAX_TOOL_RESULT_BYTES:
-            truncated = True
-            break
-    if truncated:
-        async for chunk in iterator:
-            chunks.append(bytes(chunk))
-        return None, _rebuild_response(response, b"".join(chunks))
-    data = b"".join(chunks)
-    return data or None, _rebuild_response(response, data)
 
 
 ORIGIN_SECRET_HEADER = "x-origin-secret"
@@ -204,9 +165,11 @@ class McpRequestLogMiddleware(BaseHTTPMiddleware):
 
         outcome: str | None = None
         if tool_name is not None:
-            body, response = await _json_body_and_response(response)
+            body, response = await buffered_json_body(response)
             outcome = tool_call_outcome(response.status_code, body)
             report_tool_call(tool_name, outcome, mcp_client=mcp_client)
+        if response.status_code == 401:
+            report_auth_rejected(identity.auth, mcp_client=mcp_client)
         fields: dict[str, object] = {
             "event": "mcp_request",
             "method": request.method,

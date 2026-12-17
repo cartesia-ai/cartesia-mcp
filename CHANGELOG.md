@@ -1,5 +1,60 @@
 # Changelog
 
+## [1.17.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.16.0...cartesia-mcp-v1.17.0) (2026-12-17)
+
+
+### Features
+
+* bump cartesia SDK to 5.6 and wire new surfaces ([#230](https://github.com/cartesia-ai/cartesia-mcp/issues/230)) ([c03c278](https://github.com/cartesia-ai/cartesia-mcp/commit/c03c27832bed0e095bea35742a233d7b5fc4783b))
+* log hosted OAuth steps and count them as mcp.oauth.steps ([#233](https://github.com/cartesia-ai/cartesia-mcp/issues/233)) ([28428c4](https://github.com/cartesia-ai/cartesia-mcp/commit/28428c4bc2044b2d6da46c408796e36ae9487dac))
+
+## [1.16.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.15.4...cartesia-mcp-v1.16.0) (2026-12-16)
+
+
+### Features
+
+* tell missing from invalid tokens on hosted /mcp 401s ([#234](https://github.com/cartesia-ai/cartesia-mcp/issues/234)) ([2a3a515](https://github.com/cartesia-ai/cartesia-mcp/commit/2a3a51536913925622c49dc588ef7062783fcdc0))
+
+
+### Bug Fixes
+
+* serve hosted MCP statelessly so any replica can answer ([#235](https://github.com/cartesia-ai/cartesia-mcp/issues/235)) ([42c6c58](https://github.com/cartesia-ai/cartesia-mcp/commit/42c6c58f51634e9b913b3b0ad69c974e63b47b9d))
+
+## [1.15.4](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.15.3...cartesia-mcp-v1.15.4) (2026-12-16)
+
+
+### Bug Fixes
+
+* escape file IDs in Files API URLs ([#231](https://github.com/cartesia-ai/cartesia-mcp/issues/231)) ([a5cff18](https://github.com/cartesia-ai/cartesia-mcp/commit/a5cff18781da3a1482acc939dbd3a6227e1dbc55))
+
+## [1.15.3](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.15.2...cartesia-mcp-v1.15.3) (2026-12-15)
+
+
+### Bug Fixes
+
+* start plain-text hosted log messages with their level ([#227](https://github.com/cartesia-ai/cartesia-mcp/issues/227)) ([957aa2a](https://github.com/cartesia-ai/cartesia-mcp/commit/957aa2aeadf5070a54ca74f7afdce9216e4a7d85))
+
+## [1.15.2](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.15.1...cartesia-mcp-v1.15.2) (2026-12-15)
+
+
+### Bug Fixes
+
+* log one JSON object per hosted log record ([#223](https://github.com/cartesia-ai/cartesia-mcp/issues/223)) ([8c061bd](https://github.com/cartesia-ai/cartesia-mcp/commit/8c061bdb9bf5d3c83123a95287a75da779738abf))
+
+## [1.15.1](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.15.0...cartesia-mcp-v1.15.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* return bad tool inputs as tool errors and fix STT word timestamps ([#221](https://github.com/cartesia-ai/cartesia-mcp/issues/221)) ([1126d3f](https://github.com/cartesia-ai/cartesia-mcp/commit/1126d3f24477251398ccaa87a31b3618c66cdf2d))
+
+## [1.15.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.14.2...cartesia-mcp-v1.15.0) (2026-12-14)
+
+
+### Features
+
+* serve cartesia skills through list_skills and get_skill tools ([#217](https://github.com/cartesia-ai/cartesia-mcp/issues/217)) ([2fd7513](https://github.com/cartesia-ai/cartesia-mcp/commit/2fd751317f1919d9e9069ce48baa2f89dce853d6))
+
 ## [1.14.2](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.14.1...cartesia-mcp-v1.14.2) (2026-12-10)
 
 

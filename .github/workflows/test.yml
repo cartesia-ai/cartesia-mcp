@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
           python-version: "3.13"
@@ -36,13 +36,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
           python-version: "3.13"
 
       - name: Install dependencies
         run: uv sync --dev
+
+      - name: Fetch skills
+        run: python3 scripts/fetch_skills.py
 
       - name: Run pytest
         run: uv run pytest
@@ -85,7 +88,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
           python-version: "3.13"
@@ -93,8 +96,14 @@ jobs:
       - name: Install dependencies
         run: uv sync --dev
 
+      - name: Fetch skills
+        run: python3 scripts/fetch_skills.py
+
       - name: Build wheel
         run: uv build --wheel
+
+      - name: Check wheel bundles skills
+        run: unzip -l dist/*.whl | grep -q 'cartesia_mcp/skills/.*/SKILL.md'
 
       - name: Run built wheel over stdio
         working-directory: ${{ runner.temp }}
@@ -107,7 +116,9 @@ jobs:
     runs-on: ubuntu-latest
     services:
       redis:
-        image: redis:7-alpine
+        # Google's Docker Hub mirror: anonymous Docker Hub pulls from shared
+        # runners hit 429 Too Many Requests.
+        image: mirror.gcr.io/library/redis:7-alpine
         ports:
           - 6379:6379
         options: >-
@@ -117,6 +128,14 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Pull base image from mirror
+        # Seed the Dockerfile's base image from mirror.gcr.io so the build does
+        # not pull from Docker Hub, which rate-limits shared runners.
+        run: |
+          base="$(awk '/^FROM /{print $2; exit}' Dockerfile)"
+          docker pull "mirror.gcr.io/library/${base}"
+          docker tag "mirror.gcr.io/library/${base}" "${base}"
 
       - name: Build Docker image
         run: docker build -t cartesia-mcp:ci .

@@ -221,8 +221,10 @@ def start_agent_draft_preview(
         - Per-caller context: reference `{{name}}` in instructions or the
           initial message, pass values when the call starts, and put sample
           values in `config.dynamic_variable_placeholders` for test calls.
-        - Ending, transferring, DTMF, and voicemail detection are built in:
-          enable them under `config.system_tools`.
+        - Ending, transferring, DTMF, voicemail detection, and verbatim
+          disclosures (`say_verbatim`) are built in: enable them under
+          `config.system_tools`. Use `say_verbatim` for consent or legal
+          messages that must be said word for word without interruption.
         - `config.tools` takes ids from `create_agent_tool` or `list_agent_tools`.
         - `config.knowledge_base_folders` and `config.knowledge_base_documents`
           take ids from `list_knowledge_folders` and `list_knowledge_documents`.
@@ -1858,7 +1860,11 @@ def import_phone_number(
         str,
         Field(
             min_length=1,
-            description="Phone number in E.164 format, such as `+14155551234`.",
+            description=(
+                "Phone number in E.164 format, such as `+14155551234`. A SIP trunk "
+                "also accepts a SIP user: the user part of `sip:<user>@sip.cartesia.ai`, "
+                "such as `support`, of up to 64 letters and digits."
+            ),
         ),
     ],
     provider: typing.Annotated[

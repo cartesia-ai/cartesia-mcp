@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hmac
+import json
+import logging
 from typing import Any
 
 from mcp.server.auth.middleware.bearer_auth import RequireAuthMiddleware
@@ -133,15 +135,19 @@ def hosted_streamable_http_kwargs() -> dict[str, Any]:
     ``host="0.0.0.0"`` keeps DNS-rebinding auto-protection off so public Host
     headers like mcp.cartesia.ai are accepted (v2 defaults host to 127.0.0.1).
 
-    Stateful sessions emit ``Mcp-Session-Id`` and keep GET /mcp SSE open.
-    Stateless mode never assigns a session id (logs ``Terminating session: None``)
-    and some Streamable HTTP clients reconnect in a tight initialize/list/SSE
-    loop. Hosted MCP is a single Render replica, so in-memory sessions are OK;
-    deploys drop them and clients reconnect once.
+    Stateless: every request is served on its own and no ``Mcp-Session-Id`` is
+    issued, so any replica can serve any request. Stateful in-memory sessions
+    broke once hosted MCP ran more than one replica: a session opened on one
+    replica got 404 when the next request reached another (PROD-1968).
+
+    Stateless mode in the SDK accepts ``GET /mcp`` and then closes the stream at
+    once, which sent some clients into a reconnect loop (#82).
+    ``StatelessMcpMiddleware`` answers GET and DELETE with 405 instead, which the
+    Streamable HTTP spec defines as "no server-initiated stream here".
     """
     return {
         "streamable_http_path": "/mcp",
-        "stateless_http": False,
+        "stateless_http": True,
         "host": hosted_bind_host(),
     }
 
@@ -390,7 +396,29 @@ def claude_path_routes(mcp: MCPServer) -> list[Route]:
     ]
 
 
+class _JsonLineFormatter(logging.Formatter):
+    """One JSON object per record, so each log reaches Datadog as a single event."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        message = record.getMessage()
+        try:
+            fields = json.loads(message)
+        except json.JSONDecodeError:
+            fields = None
+        if not isinstance(fields, dict):
+            # Lead with the level for log parsers that read it from a plain-text message.
+            fields = {"message": f"{record.levelname} {message}"}
+        fields["level"] = record.levelname
+        fields["logger.name"] = record.name
+        if record.exc_info:
+            fields["error.stack"] = self.formatException(record.exc_info)
+        return json.dumps(fields)
+
+
 def run_hosted(mcp: MCPServer) -> None:
+    handler = logging.StreamHandler()
+    handler.setFormatter(_JsonLineFormatter())
+    logging.basicConfig(level=logging.INFO, handlers=[handler], force=True)
     if hosted_enabled():
         configure_hosted_oauth_store()
     attach_hosted_routes(mcp)
@@ -399,27 +427,26 @@ def run_hosted(mcp: MCPServer) -> None:
 
     from cartesia_mcp.mcp_rate_limit import McpRateLimitMiddleware
     from cartesia_mcp.mcp_request_log import McpRequestLogMiddleware
-    from cartesia_mcp.mcp_session_guard import (
-        McpSessionCapMiddleware,
-        configure_hosted_session_manager,
-    )
+    from cartesia_mcp.mcp_stateless import StatelessMcpMiddleware
+    from cartesia_mcp.oauth_request_log import OAuthRequestLogMiddleware
     from cartesia_mcp.origin_secret import OriginSecretMiddleware
     from cartesia_mcp.register_rate_limit import RegisterRateLimitMiddleware
 
     app = mcp.streamable_http_app(**hosted_streamable_http_kwargs())
     app.router.routes.extend(claude_path_routes(mcp))
-    configure_hosted_session_manager(mcp.session_manager)
-    app.add_middleware(
-        McpSessionCapMiddleware,
-        session_manager=mcp.session_manager,
-    )
+    # Stateless: no sessions to cap or evict, so McpSessionCapMiddleware is not
+    # installed. Watch initialize 429s and GET /mcp 405s for reconnect storms.
+    app.add_middleware(StatelessMcpMiddleware)
     app.add_middleware(McpRateLimitMiddleware)
     app.add_middleware(McpRequestLogMiddleware)
     app.add_middleware(RegisterRateLimitMiddleware)
+    # Outside the register limiter so its 429s are logged too.
+    app.add_middleware(OAuthRequestLogMiddleware)
     app.add_middleware(OriginSecretMiddleware)
     uvicorn.run(
         app,
         host=hosted_bind_host(),
         port=hosted_bind_port(),
         log_level="info",
+        log_config=None,
     )

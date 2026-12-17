@@ -15,6 +15,9 @@ wheels/
 # Mac 
 .DS_Store
 
+# Skills fetched at build time by scripts/fetch_skills.py
+cartesia_mcp/skills/
+
 # Local MCP smoke-test output
 test-output/
 

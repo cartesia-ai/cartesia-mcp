@@ -418,3 +418,74 @@ def test_mcp_request_log_reports_origin_secret_and_cdn_without_value(
     assert [p["origin_secret"] for p in payloads] == ["valid", "missing"]
     assert [p["via_cdn"] for p in payloads] == [True, False]
     assert not any("origin-secret-test-value" in r.getMessage() for r in caplog.records)
+
+
+def _rejecting_app() -> TestClient:
+    async def _unauthorized(_: Request) -> JSONResponse:
+        return JSONResponse({"error": "invalid_token"}, status_code=401)
+
+    app = Starlette(routes=[Route("/mcp", endpoint=_unauthorized, methods=["POST"])])
+    app.add_middleware(McpRequestLogMiddleware)
+    return TestClient(app)
+
+
+def test_401_without_token_is_logged_as_missing(caplog, monkeypatch):
+    _reset_store()
+    reasons: list[str] = []
+    monkeypatch.setattr(
+        "cartesia_mcp.mcp_request_log.report_auth_rejected",
+        lambda reason, **_kw: reasons.append(reason),
+    )
+    with caplog.at_level(logging.INFO, logger="cartesia_mcp.mcp"):
+        response = _rejecting_app().post(
+            "/mcp", json={"jsonrpc": "2.0", "method": "initialize", "id": 1}
+        )
+    assert response.status_code == 401
+    assert _mcp_request_payloads(caplog)[-1]["auth"] == "missing"
+    assert reasons == ["missing"]
+
+
+def test_401_with_unknown_token_is_logged_as_invalid(caplog, monkeypatch):
+    _reset_store()
+    reasons: list[str] = []
+    monkeypatch.setattr(
+        "cartesia_mcp.mcp_request_log.report_auth_rejected",
+        lambda reason, **_kw: reasons.append(reason),
+    )
+    with caplog.at_level(logging.INFO, logger="cartesia_mcp.mcp"):
+        _rejecting_app().post(
+            "/mcp",
+            headers={"authorization": "Bearer stale-or-unknown-token"},
+            json={"jsonrpc": "2.0", "method": "tools/list", "id": 1},
+        )
+    payload = _mcp_request_payloads(caplog)[-1]
+    assert payload["auth"] == "invalid"
+    assert "stale-or-unknown-token" not in json.dumps(payload)
+    assert reasons == ["invalid"]
+
+
+def test_report_auth_rejected_emits_tagged_count(monkeypatch):
+    from cartesia_mcp.mcp_session_guard import report_auth_rejected
+
+    sent: list[bytes] = []
+
+    class _Sock:
+        def setblocking(self, _flag: bool) -> None:
+            return None
+
+        def sendto(self, payload: bytes, _addr: tuple[str, int]) -> None:
+            sent.append(payload)
+
+        def close(self) -> None:
+            return None
+
+    monkeypatch.setenv("DD_DOGSTATSD_URL", "udp://127.0.0.1:8125")
+    monkeypatch.setattr(
+        "cartesia_mcp.mcp_session_guard.socket.socket",
+        lambda *_args, **_kwargs: _Sock(),
+    )
+    report_auth_rejected("invalid", mcp_client="Cursor")
+    report_auth_rejected("weird")
+    assert b"mcp.auth.rejected:1|c|" in sent[0]
+    assert b"reason:invalid" in sent[0]
+    assert b"reason:invalid" in sent[1]

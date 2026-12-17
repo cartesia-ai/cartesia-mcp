@@ -1,11 +1,11 @@
 [project]
 name = "cartesia-mcp"
-version = "1.14.2"
+version = "1.17.0"
 description = "The official Cartesia MCP server"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
-    "cartesia[websockets]>=5.5.0,<6",
+    "cartesia[websockets]>=5.6.0,<6",
     "cryptography>=44.0.0",
     "httpx>=0.28.1",
     "mcp[cli]>=2,<3",
@@ -47,7 +47,7 @@ constraint-dependencies = ["python-multipart>=0.0.22"]
 include = ["cartesia_mcp*"]
 
 [tool.setuptools.package-data]
-cartesia_mcp = ["static/*"]
+cartesia_mcp = ["static/*", "skills/**/*"]
 
 [build-system]
 requires = ["setuptools>=45", "wheel"]

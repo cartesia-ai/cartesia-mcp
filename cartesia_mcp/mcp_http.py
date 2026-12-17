@@ -11,6 +11,7 @@ from mcp.shared.inbound import MCP_PROTOCOL_VERSION_HEADER
 from mcp_types import CLIENT_INFO_META_KEY
 from mcp_types.version import HANDSHAKE_PROTOCOL_VERSIONS
 from starlette.requests import Request
+from starlette.responses import Response
 
 from cartesia_mcp.claude_path import CLAUDE_MCP_PATH
 from cartesia_mcp.register_rate_limit import client_ip
@@ -179,3 +180,54 @@ def mcp_rate_limit_bucket(request: Request) -> str:
     if key is not None:
         return key
     return f"ip:{client_ip(request)}"
+
+
+MAX_BUFFERED_BODY_BYTES = 256 * 1024
+
+
+def _rebuild_response(response: Response, data: bytes) -> Response:
+    headers = dict(response.headers)
+    headers.pop("content-length", None)
+    return Response(
+        content=data,
+        status_code=response.status_code,
+        headers=headers,
+        background=getattr(response, "background", None),
+    )
+
+
+async def buffered_json_body(response: Response) -> tuple[bytes | None, Response]:
+    """Read a JSON response body for logging and return a response that still sends it.
+
+    Non-JSON responses come back untouched with no body. A body over
+    MAX_BUFFERED_BODY_BYTES is still sent in full, but None is returned for it.
+    """
+    content_type = response.headers.get("content-type", "")
+    if "json" not in content_type:
+        return None, response
+    existing = getattr(response, "body", None)
+    iterator = getattr(response, "body_iterator", None)
+    if (
+        isinstance(existing, (bytes, bytearray, memoryview))
+        and existing
+        and iterator is None
+    ):
+        return bytes(existing), response
+    if iterator is None:
+        return None, response
+    chunks: list[bytes] = []
+    total = 0
+    truncated = False
+    async for chunk in iterator:
+        piece = bytes(chunk)
+        chunks.append(piece)
+        total += len(piece)
+        if total > MAX_BUFFERED_BODY_BYTES:
+            truncated = True
+            break
+    if truncated:
+        async for chunk in iterator:
+            chunks.append(bytes(chunk))
+        return None, _rebuild_response(response, b"".join(chunks))
+    data = b"".join(chunks)
+    return data or None, _rebuild_response(response, data)

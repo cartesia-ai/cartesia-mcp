@@ -42,6 +42,17 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: wagoid/commitlint-github-action@b948419dd99f3fd78a6548d48f94e3df7f6bf3ed # v6.2.1
+      # Run commitlint from npm: the wagoid action is a Docker Hub image, and
+      # anonymous pulls from shared runners hit 429 Too Many Requests.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          configFile: .github/commitlint.config.mjs
+          node-version: 22
+
+      - name: Lint commit messages
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          npm install --no-save --no-package-lock @commitlint/cli@19.8.1 @commitlint/config-conventional@19.8.1
+          npx --no-install commitlint --config .github/commitlint.config.mjs \
+            --from "$BASE_SHA" --to "$HEAD_SHA" --verbose
