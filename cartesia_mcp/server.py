@@ -627,8 +627,10 @@ def get_voice(
 @mcp.tool(
     annotations=_destructive_tool("Update voice"),
     description="""
-        Replace a voice's name and description. Fetch it with `get_voice` first
-        and preserve the current value of either field the user did not ask to change.
+        Update a voice's name, description, or sharing; omitted fields stay unchanged.
+        Set `access` to `public` to share the voice: any Cartesia user with its ID can
+        then use it, for example on a third-party platform. Set `private` to stop
+        sharing. Confirm with the user before making a voice public.
         """)
 def update_voice(
     voice_id: typing.Annotated[
@@ -636,18 +638,29 @@ def update_voice(
         Field(min_length=1, description="The ID of the voice to update."),
     ],
     name: typing.Annotated[
-        str,
+        typing.Optional[str],
         Field(description="The name of the voice."),
-    ],
+    ] = None,
     description: typing.Annotated[
-        str,
+        typing.Optional[str],
         Field(description="The description of the voice."),
-    ],
+    ] = None,
+    access: typing.Annotated[
+        typing.Optional[typing.Literal["public", "private"]],
+        Field(
+            description="Who can use the voice. `private` is your organization only; `public` is anyone with the voice ID."
+        ),
+    ] = None,
 ) -> Voice:
+    if name is None and description is None and access is None:
+        raise ToolError(
+            "At least one of `name`, `description`, or `access` must be provided."
+        )
     voice = _api_client().voices.update(
         id=voice_id,
-        name=name,
-        description=description,
+        name=name if name is not None else omit,
+        description=description if description is not None else omit,
+        access=access if access is not None else omit,
     )
     return coerce_null_voice_locales(voice)
 
@@ -862,6 +875,12 @@ def clone_voice(
         typing.Optional[VoiceAccent],
         Field(description="Catalog accent id from GET /accents (for example `southern-us` or `parisian`). Display names are rejected on this API version. Omit to leave unset."),
     ] = None,
+    access: typing.Annotated[
+        typing.Optional[typing.Literal["public", "private"]],
+        Field(
+            description="Who can use the voice. `private` (default) is your organization only; `public` is anyone with the voice ID. Confirm with the user before making a voice public."
+        ),
+    ] = None,
 ) -> VoiceMetadata:
     source = _resolve_audio_input(file_path, file_id, tool="clone_voice")
     clone_kwargs: dict[str, typing.Any] = {}
@@ -873,6 +892,7 @@ def clone_voice(
             language=language,
             description=description,
             accent=accent if accent is not None else omit,
+            access=access if access is not None else omit,
             **clone_kwargs,
         )
 
@@ -1275,11 +1295,12 @@ def list_pronunciation_dicts(
 
 def _pronunciation_dict_items_for_sdk(
     items: typing.Sequence[PronunciationDictItemParams],
-) -> list[dict[str, typing.Any]]:
+) -> list[PronunciationDictItemParams]:
+    # Keep MCP's case-insensitive default even though the API defaults to true.
     return [
         {
             "text": item["text"],
-            "alias": item["pronunciation"],
+            "pronunciation": item["pronunciation"],
             "case_sensitive": item.get("case_sensitive", False),
         }
         for item in items
@@ -1289,7 +1310,8 @@ def _pronunciation_dict_items_for_sdk(
 @mcp.tool(
     annotations=_additive_tool("Create pronunciation dictionary"),
     description="""
-        Create a pronunciation dictionary.
+        Create a pronunciation dictionary. Set `access` to `public` only after the
+        user confirms sharing: anyone with the dictionary ID can then use it.
         """)
 def create_pronunciation_dict(
     name: typing.Annotated[
@@ -1300,10 +1322,22 @@ def create_pronunciation_dict(
         typing.Optional[typing.Sequence[PronunciationDictItemParams]],
         Field(description="Mappings of `text` to `pronunciation` (IPA or sounds-like). Optional `case_sensitive` (default false): when false, match every capitalization of `text` on Sonic 3.6."),
     ] = None,
+    description: typing.Annotated[
+        typing.Optional[str],
+        Field(description="Description of the pronunciation dictionary."),
+    ] = None,
+    access: typing.Annotated[
+        typing.Optional[typing.Literal["public", "private"]],
+        Field(
+            description="Who can use the dictionary. `private` (default) is your organization only; `public` is anyone with the dictionary ID."
+        ),
+    ] = None,
 ) -> dict[str, typing.Any]:
     return mcp_app.client.pronunciation_dicts.create(
         name=name,
         items=_pronunciation_dict_items_for_sdk(items) if items is not None else omit,
+        description=description if description is not None else omit,
+        access=access if access is not None else omit,
     ).model_dump(mode="json")
 
 
@@ -1326,6 +1360,9 @@ def get_pronunciation_dict(
     description="""
         Update a pronunciation dictionary; omitted fields stay unchanged.
         Fetch it with `get_pronunciation_dict` before replacing its items.
+        Set `access` to `public` to share it: any Cartesia user with its ID can then
+        use it, for example from an external account. Set `private` to stop sharing.
+        Confirm with the user before making a dictionary public.
         """)
 def update_pronunciation_dict(
     dict_id: typing.Annotated[
@@ -1340,14 +1377,30 @@ def update_pronunciation_dict(
         typing.Optional[typing.Sequence[PronunciationDictItemParams]],
         Field(description="Complete replacement list of mappings; [] clears all items. Omit to preserve them. Optional `case_sensitive` defaults to false on each item."),
     ] = None,
+    description: typing.Annotated[
+        typing.Optional[str],
+        Field(description="New description for the pronunciation dictionary."),
+    ] = None,
+    access: typing.Annotated[
+        typing.Optional[typing.Literal["public", "private"]],
+        Field(
+            description="Who can use the dictionary. `private` is your organization only; `public` is anyone with the dictionary ID."
+        ),
+    ] = None,
 ) -> dict[str, typing.Any]:
-    if name is None and items is None:
-        raise ToolError("At least one of `name` or `items` must be provided.")
+    if name is None and items is None and description is None and access is None:
+        raise ToolError(
+            "At least one of `name`, `items`, `description`, or `access` must be provided."
+        )
     kwargs: dict[str, typing.Any] = {}
     if name is not None:
         kwargs["name"] = name
     if items is not None:
         kwargs["items"] = _pronunciation_dict_items_for_sdk(items)
+    if description is not None:
+        kwargs["description"] = description
+    if access is not None:
+        kwargs["access"] = access
     return mcp_app.client.pronunciation_dicts.update(dict_id, **kwargs).model_dump(mode="json")
 
 
