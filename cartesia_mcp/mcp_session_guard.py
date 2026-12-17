@@ -128,6 +128,38 @@ def report_tool_call(
     )
 
 
+_ERROR_CODE_TAG = re.compile(r"^[a-z0-9_]{1,48}$")
+
+
+def report_upstream_error(
+    tool: str,
+    status: int | None,
+    *,
+    error_code: str | None = None,
+) -> None:
+    """Count a Cartesia API failure behind a tool call. status None = no response."""
+    safe_tool = tool if _TOOL_TAG.fullmatch(tool) else "other"
+    if status is None:
+        status_tag, status_class = "connection", "connection"
+    else:
+        status_tag, status_class = str(status), f"{status // 100}xx"
+    code = (error_code or "").lower()
+    safe_code = (
+        code if _ERROR_CODE_TAG.fullmatch(code) else ("none" if not code else "other")
+    )
+    _dogstatsd_send(
+        "mcp.tool.upstream_errors",
+        1,
+        "c",
+        extra_tags=[
+            f"tool:{safe_tool}",
+            f"status:{status_tag}",
+            f"status_class:{status_class}",
+            f"error_code:{safe_code}",
+        ],
+    )
+
+
 _AUTH_REJECT_REASONS = frozenset({"missing", "invalid", "api_key", "oauth"})
 
 
