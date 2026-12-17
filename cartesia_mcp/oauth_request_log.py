@@ -138,6 +138,11 @@ class OAuthRequestLogMiddleware(BaseHTTPMiddleware):
             error = _error_from_json(body) or f"http_{response.status_code}"
         elif step == "authorize":
             error = _error_from_redirect(response)
+        elif step == "register":
+            # The issued client_id joins this line to the authorize and token
+            # steps. Only that field is read; the body may hold a client_secret.
+            body, response = await buffered_json_body(response)
+            client_id = _short(_json_object(body or b"").get("client_id"))
 
         client_id = client_id or _first(params, "client_id")
         client_name = client_name or _client_name(client_id)

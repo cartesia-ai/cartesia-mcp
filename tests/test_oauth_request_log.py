@@ -233,3 +233,25 @@ def test_connect_complete_names_the_pending_client(caplog):
     assert payload["client_name"] == "Cursor"
     assert "sk_car_secretvalue" not in json.dumps(payload)
     assert connect_token not in json.dumps(payload)
+
+
+def test_successful_register_logs_the_issued_client_id(caplog):
+    async def _registered(_: Request) -> JSONResponse:
+        return JSONResponse(
+            {"client_id": "issued-123", "client_secret": "never-logged"},
+            status_code=201,
+        )
+
+    app = Starlette(routes=[Route("/register", endpoint=_registered, methods=["POST"])])
+    app.add_middleware(OAuthRequestLogMiddleware)
+    with caplog.at_level(logging.INFO, logger="cartesia_mcp.mcp"):
+        response = TestClient(app).post(
+            "/register",
+            json={"client_name": "Cursor", "redirect_uris": ["cursor://cb"]},
+        )
+    assert response.json()["client_id"] == "issued-123"
+    payload = _payloads(caplog)[-1]
+    assert payload["outcome"] == "ok"
+    assert payload["client_id"] == "issued-123"
+    assert payload["client_name"] == "Cursor"
+    assert "never-logged" not in json.dumps(payload)
