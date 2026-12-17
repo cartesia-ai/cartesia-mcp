@@ -168,13 +168,9 @@ def get_agent(
         - Per-caller context: reference `{{name}}` in instructions or the
           initial message, pass values when the call starts, and put sample
           values in `config.dynamic_variable_placeholders` for test calls.
-        - Ending, transferring, DTMF, voicemail detection, skipping a turn, and
-          verbatim disclosures (`say_verbatim`) are built in: enable them under
-          `config.system_tools`. Use `say_verbatim` for consent or legal
-          messages that must be said word for word without interruption. It
-          needs `messages` (1 to 5, each with `name`, `condition`, and `text`),
-          so `{}` won't enable it. Voicemail and `say_verbatim` text can
-          reference `{{name}}` too.
+        - Ending, transferring, DTMF, voicemail detection, skipping turns, and
+          verbatim messages are built in: enable them under
+          `config.system_tools`.
         - `config.tools` takes ids from `create_agent_tool` or `list_agent_tools`.
         - `config.knowledge_base_folders` and `config.knowledge_base_documents`
           take ids from `list_knowledge_folders` and `list_knowledge_documents`.
