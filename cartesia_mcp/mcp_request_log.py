@@ -38,6 +38,7 @@ from cartesia_mcp.mcp_http import (
 from cartesia_mcp.mcp_session_guard import (
     bound_session_count,
     report_auth_rejected,
+    report_http_request,
     report_tool_call,
 )
 from cartesia_mcp.oauth_store import oauth_store
@@ -238,6 +239,14 @@ class McpRequestLogMiddleware(BaseHTTPMiddleware):
 
         if response.status_code == 401:
             report_auth_rejected(identity.auth, mcp_client=mcp_client)
+        report_http_request(
+            response.status_code,
+            method=request.method,
+            rpc=rpc_method,
+            auth=identity.auth,
+            protocol_version=request_protocol_version(request),
+            mcp_client=mcp_client,
+        )
         fields: dict[str, object] = {
             "event": "mcp_request",
             "method": request.method,
