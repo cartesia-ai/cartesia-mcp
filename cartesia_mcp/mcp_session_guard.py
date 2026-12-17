@@ -128,6 +128,28 @@ def report_tool_call(
     )
 
 
+def report_tool_duration(
+    tool: str,
+    outcome: str,
+    duration_ms: float,
+    *,
+    mcp_client: str | None = None,
+) -> None:
+    """Time one tools/call from request to the end of its response, in ms."""
+    safe_tool = tool if _TOOL_TAG.fullmatch(tool) else "other"
+    safe_outcome = outcome if outcome in _TOOL_CALL_OUTCOMES else "unknown"
+    _dogstatsd_send(
+        "mcp.tool.duration",
+        round(duration_ms, 1),
+        "d",
+        extra_tags=[
+            f"tool:{safe_tool}",
+            f"outcome:{safe_outcome}",
+            f"mcp_client:{dogstatsd_mcp_client_tag(mcp_client)}",
+        ],
+    )
+
+
 _AUTH_REJECT_REASONS = frozenset({"missing", "invalid", "api_key", "oauth"})
 
 

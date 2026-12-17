@@ -6,6 +6,9 @@ import hmac
 import json
 import logging
 import os
+import time
+import typing
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 
 from mcp.server.streamable_http import MCP_SESSION_ID_HEADER
@@ -21,6 +24,7 @@ from cartesia_mcp.mcp_host_client import (
     resolve_host_client,
 )
 from cartesia_mcp.mcp_http import (
+    MAX_BUFFERED_BODY_BYTES,
     bearer_token,
     buffered_json_body,
     is_mcp_path,
@@ -35,6 +39,7 @@ from cartesia_mcp.mcp_session_guard import (
     bound_session_count,
     report_auth_rejected,
     report_tool_call,
+    report_tool_duration,
 )
 from cartesia_mcp.oauth_store import oauth_store
 
@@ -78,16 +83,7 @@ def mcp_request_identity(request: Request) -> McpRequestIdentity:
     return McpRequestIdentity(auth="invalid")
 
 
-def tool_call_outcome(status: int, body: bytes | None) -> str:
-    """Classify a tools/call HTTP response. Does not read streaming bodies."""
-    if status >= 400:
-        return "http_error"
-    if not body:
-        return "unknown"
-    try:
-        payload = json.loads(body)
-    except json.JSONDecodeError:
-        return "unknown"
+def _payload_outcome(payload: object) -> str:
     if isinstance(payload, list):
         payload = payload[0] if payload and isinstance(payload[0], dict) else None
     if not isinstance(payload, dict):
@@ -99,6 +95,79 @@ def tool_call_outcome(status: int, body: bytes | None) -> str:
     if isinstance(result, dict) and result.get("isError") is True:
         return "tool_error"
     return "ok"
+
+
+def tool_call_outcome(status: int, body: bytes | None) -> str:
+    """Classify a JSON tools/call HTTP response."""
+    if status >= 400:
+        return "http_error"
+    if not body:
+        return "unknown"
+    try:
+        payload = json.loads(body)
+    except json.JSONDecodeError:
+        return "unknown"
+    return _payload_outcome(payload)
+
+
+def sse_tool_call_outcome(status: int, stream: bytes | None) -> str:
+    """Classify a streamed (text/event-stream) tools/call response.
+
+    The stream may carry progress notifications before the JSON-RPC response;
+    the last message with a ``result`` or ``error`` decides the outcome.
+    """
+    if status >= 400:
+        return "http_error"
+    if not stream:
+        return "unknown"
+    text = stream.decode("utf-8", errors="replace").replace("\r\n", "\n")
+    outcome = "unknown"
+    for event in text.split("\n\n"):
+        data = "\n".join(
+            line[5:].lstrip(" ")
+            for line in event.split("\n")
+            if line.startswith("data:")
+        )
+        if not data:
+            continue
+        try:
+            payload = json.loads(data)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(payload, dict) and ("result" in payload or "error" in payload):
+            outcome = _payload_outcome(payload)
+    return outcome
+
+
+def _observe_stream(
+    iterator: AsyncIterator[bytes],
+    on_done: Callable[[bytes | None], None],
+) -> AsyncIterator[bytes]:
+    """Pass a streamed body through unchanged and hand the bytes seen to on_done.
+
+    Bytes past MAX_BUFFERED_BODY_BYTES are still sent but not kept; on_done then
+    gets None. on_done runs once, also when the client disconnects mid-stream.
+    """
+
+    async def wrapped() -> AsyncIterator[bytes]:
+        kept: list[bytes] = []
+        total = 0
+        overflow = False
+        try:
+            async for chunk in iterator:
+                piece = chunk.encode() if isinstance(chunk, str) else bytes(chunk)
+                if not overflow:
+                    total += len(piece)
+                    if total > MAX_BUFFERED_BODY_BYTES:
+                        overflow = True
+                        kept.clear()
+                    else:
+                        kept.append(piece)
+                yield piece
+        finally:
+            on_done(None if overflow else b"".join(kept))
+
+    return wrapped()
 
 
 ORIGIN_SECRET_HEADER = "x-origin-secret"
@@ -122,6 +191,7 @@ class McpRequestLogMiddleware(BaseHTTPMiddleware):
         if not is_mcp_path(request.url.path):
             return await call_next(request)
 
+        started = time.monotonic()
         rpc_method: str | None = None
         tool_name: str | None = None
         request_client = None
@@ -163,11 +233,6 @@ class McpRequestLogMiddleware(BaseHTTPMiddleware):
         mcp_client = host.name if host is not None else None
         mcp_client_version = host.version if host is not None else None
 
-        outcome: str | None = None
-        if tool_name is not None:
-            body, response = await buffered_json_body(response)
-            outcome = tool_call_outcome(response.status_code, body)
-            report_tool_call(tool_name, outcome, mcp_client=mcp_client)
         if response.status_code == 401:
             report_auth_rejected(identity.auth, mcp_client=mcp_client)
         fields: dict[str, object] = {
@@ -188,8 +253,35 @@ class McpRequestLogMiddleware(BaseHTTPMiddleware):
             "via_cdn": "cf-ray" in request.headers,
             "origin_secret": origin_secret_check(request),
         }
-        if tool_name is not None:
-            fields["tool"] = tool_name
-            fields["outcome"] = outcome
-        logger.info(json.dumps(fields, separators=(",", ":")))
+
+        def finish(outcome: str | None) -> None:
+            if tool_name is not None and outcome is not None:
+                duration_ms = (time.monotonic() - started) * 1000
+                report_tool_call(tool_name, outcome, mcp_client=mcp_client)
+                report_tool_duration(
+                    tool_name, outcome, duration_ms, mcp_client=mcp_client
+                )
+                fields["tool"] = tool_name
+                fields["outcome"] = outcome
+                fields["duration_ms"] = round(duration_ms)
+            logger.info(json.dumps(fields, separators=(",", ":")))
+
+        if tool_name is None:
+            finish(None)
+            return response
+
+        content_type = response.headers.get("content-type", "")
+        iterator = getattr(response, "body_iterator", None)
+        if "text/event-stream" in content_type and iterator is not None:
+            # Streamed result: log when the stream ends, once the outcome is known.
+            status = response.status_code
+            # BaseHTTPMiddleware hands back a streaming response with body_iterator.
+            typing.cast(typing.Any, response).body_iterator = _observe_stream(
+                iterator,
+                lambda data: finish(sse_tool_call_outcome(status, data)),
+            )
+            return response
+
+        body, response = await buffered_json_body(response)
+        finish(tool_call_outcome(response.status_code, body))
         return response
