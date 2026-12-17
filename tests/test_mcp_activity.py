@@ -69,17 +69,17 @@ def test_first_call_and_day_per_user_and_client_report_to_backend(monkeypatch):
     )
     for _ in range(2):
         mcp_activity.record_successful_tool_call(
-            "org_a", "Cursor", user_id="user_1", tool="text_to_speech"
+            "org_a", "Cursor", user_id="user_1", tool="text_to_speech", region="US-CA"
         )
     mcp_activity.record_successful_tool_call(
         "org_a", "Cursor", user_id="user_2", tool="list_voices"
     )
     mcp_activity.record_successful_tool_call("org_a", "Cursor")
     assert reported == [
-        ("first_tool_call", "user_1", "org_a", "Cursor", "text_to_speech"),
-        ("active_day", "user_1", "org_a", "Cursor", "text_to_speech"),
-        ("first_tool_call", "user_2", "org_a", "Cursor", "list_voices"),
-        ("active_day", "user_2", "org_a", "Cursor", "list_voices"),
+        ("first_tool_call", "user_1", "org_a", "Cursor", "text_to_speech", "US-CA"),
+        ("active_day", "user_1", "org_a", "Cursor", "text_to_speech", "US-CA"),
+        ("first_tool_call", "user_2", "org_a", "Cursor", "list_voices", None),
+        ("active_day", "user_2", "org_a", "Cursor", "list_voices", None),
     ]
 
 
@@ -133,7 +133,9 @@ def test_backend_post_sends_secret_and_body(monkeypatch):
             self._run()
 
     monkeypatch.setattr(mcp_activity.threading, "Thread", _Inline)
-    mcp_activity.report_user_activity("active_day", "user_1", "org_a", "Cursor", "tts")
+    mcp_activity.report_user_activity(
+        "active_day", "user_1", "org_a", "Cursor", "tts", "US-CA"
+    )
     assert posted == [
         {
             "url": "https://backend.example/mcp/activity",
@@ -143,6 +145,7 @@ def test_backend_post_sends_secret_and_body(monkeypatch):
                 "owner_id": "org_a",
                 "mcp_client": "Cursor",
                 "tool": "tts",
+                "region": "US-CA",
             },
             "auth": "Bearer s3cret",
         }
@@ -157,5 +160,5 @@ def test_backend_post_needs_the_internal_secret(monkeypatch):
         lambda **_kw: (_ for _ in ()).throw(AssertionError("must not start")),
     )
     mcp_activity.report_user_activity(
-        "first_tool_call", "user_1", "org_a", "Cursor", "tts"
+        "first_tool_call", "user_1", "org_a", "Cursor", "tts", None
     )

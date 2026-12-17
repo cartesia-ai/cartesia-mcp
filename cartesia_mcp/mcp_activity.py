@@ -10,9 +10,9 @@ Two DogStatsD counters, each sent at most once per org and client:
 
 Per user and client, the first successful tool call ever (``first_tool_call``)
 and the first on each UTC day (``active_day``) are also reported to the
-product backend (``POST /mcp/activity``), which sends them to Mixpanel if the
-user consented to analytics. That gives activation and retention per
-experiment cohort.
+product backend (``POST /mcp/activity``) with the caller's region, which
+sends them to Mixpanel under the same consent rule as the browser. That gives
+activation and retention per experiment cohort.
 
 Dedup keys live in the hosted OAuth store (Redis in production), so counts
 hold across replicas and restarts. Org ids go only into store keys, never
@@ -51,7 +51,12 @@ def _post_activity(body: dict[str, str], secret: str) -> None:
 
 
 def report_user_activity(
-    activity: str, user_id: str, owner_id: str, client_tag: str, tool: str
+    activity: str,
+    user_id: str,
+    owner_id: str,
+    client_tag: str,
+    tool: str,
+    region: str | None,
 ) -> None:
     """Report to the backend off the request path; failures are only logged."""
     secret = internal_secret()
@@ -64,6 +69,8 @@ def report_user_activity(
         "mcp_client": client_tag,
         "tool": tool,
     }
+    if region is not None:
+        body["region"] = region
     threading.Thread(target=_post_activity, args=(body, secret), daemon=True).start()
 
 
@@ -73,6 +80,7 @@ def record_successful_tool_call(
     *,
     user_id: str | None = None,
     tool: str | None = None,
+    region: str | None = None,
 ) -> None:
     if not owner_id:
         return
@@ -108,5 +116,5 @@ def record_successful_tool_call(
         ):
             if first:
                 report_user_activity(
-                    activity, user_id, owner_id, client_tag, tool or "other"
+                    activity, user_id, owner_id, client_tag, tool or "other", region
                 )

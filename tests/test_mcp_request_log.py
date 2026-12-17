@@ -757,3 +757,21 @@ def test_ok_tool_call_records_activity_for_the_org(monkeypatch):
     )
     assert len(seen) == 1 and seen[0][0]
     assert seen[0][2]["tool"] == "list_voices" and seen[0][2]["user_id"]
+
+
+def test_viewer_region_is_trusted_only_with_the_origin_secret(monkeypatch):
+    from cartesia_mcp.mcp_request_log import viewer_region
+
+    monkeypatch.setenv("MCP_ORIGIN_SECRET", "origin-secret-test-value")
+
+    def region(headers: dict[str, str]) -> str | None:
+        scope = {
+            "type": "http",
+            "headers": [(k.encode(), v.encode()) for k, v in headers.items()],
+        }
+        return viewer_region(Request(scope))
+
+    cdn = {"x-origin-secret": "origin-secret-test-value", "cf-ipcountry": "US"}
+    assert region({**cdn, "x-viewer-region": "US-CA"}) == "US-CA"
+    assert region(cdn) == "US"
+    assert region({"cf-ipcountry": "US", "x-viewer-region": "US-CA"}) is None

@@ -6,6 +6,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import time
 import typing
 from collections.abc import AsyncIterator, Callable
@@ -188,6 +189,21 @@ def origin_secret_check(request: Request) -> str:
     return "valid" if hmac.compare_digest(presented, expected) else "invalid"
 
 
+_SUBDIVISION = re.compile(r"^[A-Z]{2}-[A-Z0-9]{1,3}$")
+_COUNTRY = re.compile(r"^[A-Z]{2}$")
+
+
+def viewer_region(request: Request) -> str | None:
+    """Caller location from Cloudflare as ``US-CA`` or ``DE``, trusted only on the CDN path."""
+    if origin_secret_check(request) != "valid":
+        return None
+    subdivision = request.headers.get("x-viewer-region", "").strip().upper()
+    if _SUBDIVISION.fullmatch(subdivision):
+        return subdivision
+    country = request.headers.get("cf-ipcountry", "").strip().upper()
+    return country if _COUNTRY.fullmatch(country) else None
+
+
 class McpRequestLogMiddleware(BaseHTTPMiddleware):
     def __init__(self, app: ASGIApp) -> None:
         super().__init__(app)
@@ -280,6 +296,7 @@ class McpRequestLogMiddleware(BaseHTTPMiddleware):
                         mcp_client,
                         user_id=identity.user_id,
                         tool=tool_name,
+                        region=viewer_region(request),
                     )
             logger.info(json.dumps(fields, separators=(",", ":")))
 
