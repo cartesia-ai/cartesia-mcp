@@ -281,6 +281,8 @@ Mint admin keys in the Playground under **Keys → Admin** (org admins only).
 
 Hosted MCP is stateless: it does not issue an `mcp-session-id`, and any request can be served by any replica. Send each JSON-RPC request as a `POST /mcp`. `GET /mcp` and `DELETE /mcp` return HTTP 405, because the server never opens a server-initiated stream.
 
+All `/mcp` requests, including `tools/call`, are limited to **100 per 10 seconds per access token** and **300 per 10 seconds per client IP**.
+
 Requests with `MCP-Protocol-Version: 2026-07-28` are not counted against the `initialize` limit below.
 
 `initialize` calls are limited to **5 per minute per access token** and **15 per minute per client IP**. Over the limit, the server returns HTTP 429:
