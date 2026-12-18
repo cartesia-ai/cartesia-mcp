@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.19.1](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.19.0...cartesia-mcp-v1.19.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* raise hosted /mcp request rate limits ([#250](https://github.com/cartesia-ai/cartesia-mcp/issues/250)) ([feb14ac](https://github.com/cartesia-ai/cartesia-mcp/commit/feb14ac05c92efd4966e5647c4a7ffb6d3111f1c))
+
 ## [1.19.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.18.0...cartesia-mcp-v1.19.0) (2026-12-18)
 
 
