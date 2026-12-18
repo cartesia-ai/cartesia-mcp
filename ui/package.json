@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Source for the inline text_to_speech player (MCP App). `npm run build` writes ../cartesia_mcp/static/tts-player.html.",
   "engines": {
-    "node": ">=22"
+    "node": "26.x"
   },
   "scripts": {
     "build": "vite build",
