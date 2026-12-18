@@ -422,7 +422,7 @@ def test_report_output_directory_metrics_emits_dogstatsd(monkeypatch):
     assert b"mcp.output.files:3|g|" in sent[0]
     assert b"mcp.output.bytes:4096|g|" in sent[1]
     assert b"mcp.output.purged:2|c|" in sent[2]
-    assert b"service:cartesia-mcp" in sent[0]
+    assert b"service:mcp-cartesia-ai" in sent[0]
 
 
 def test_same_bucket_replace_does_not_count_as_evicted_metric(monkeypatch):
