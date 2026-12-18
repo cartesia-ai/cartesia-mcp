@@ -39,7 +39,6 @@ from cartesia_mcp.mcp_session_guard import (
     bound_session_count,
     report_auth_rejected,
     report_tool_call,
-    report_tool_duration,
 )
 from cartesia_mcp.oauth_store import oauth_store
 
@@ -141,20 +140,24 @@ def sse_tool_call_outcome(status: int, stream: bytes | None) -> str:
 
 def _observe_stream(
     iterator: AsyncIterator[bytes],
-    on_done: Callable[[bytes | None], None],
+    on_done: Callable[[bytes | None, float], None],
 ) -> AsyncIterator[bytes]:
     """Pass a streamed body through unchanged and hand the bytes seen to on_done.
 
     Bytes past MAX_BUFFERED_BODY_BYTES are still sent but not kept; on_done then
-    gets None. on_done runs once, also when the client disconnects mid-stream.
+    gets None. on_done also gets when the last chunk left the app, taken before
+    it is sent so a slow reader doesn't count. It runs once, also when the
+    client disconnects mid-stream.
     """
 
     async def wrapped() -> AsyncIterator[bytes]:
         kept: list[bytes] = []
         total = 0
         overflow = False
+        last_chunk_at = time.monotonic()
         try:
             async for chunk in iterator:
+                last_chunk_at = time.monotonic()
                 piece = chunk.encode() if isinstance(chunk, str) else bytes(chunk)
                 if not overflow:
                     total += len(piece)
@@ -165,7 +168,7 @@ def _observe_stream(
                         kept.append(piece)
                 yield piece
         finally:
-            on_done(None if overflow else b"".join(kept))
+            on_done(None if overflow else b"".join(kept), last_chunk_at)
 
     return wrapped()
 
@@ -254,13 +257,10 @@ class McpRequestLogMiddleware(BaseHTTPMiddleware):
             "origin_secret": origin_secret_check(request),
         }
 
-        def finish(outcome: str | None) -> None:
+        def finish(outcome: str | None, finished_at: float | None = None) -> None:
             if tool_name is not None and outcome is not None:
-                duration_ms = (time.monotonic() - started) * 1000
-                report_tool_call(tool_name, outcome, mcp_client=mcp_client)
-                report_tool_duration(
-                    tool_name, outcome, duration_ms, mcp_client=mcp_client
-                )
+                duration_ms = ((finished_at or time.monotonic()) - started) * 1000
+                report_tool_call(tool_name, outcome, duration_ms, mcp_client=mcp_client)
                 fields["tool"] = tool_name
                 fields["outcome"] = outcome
                 fields["duration_ms"] = round(duration_ms)
@@ -278,7 +278,7 @@ class McpRequestLogMiddleware(BaseHTTPMiddleware):
             # BaseHTTPMiddleware hands back a streaming response with body_iterator.
             typing.cast(typing.Any, response).body_iterator = _observe_stream(
                 iterator,
-                lambda data: finish(sse_tool_call_outcome(status, data)),
+                lambda data, ended: finish(sse_tool_call_outcome(status, data), ended),
             )
             return response
 
