@@ -157,6 +157,16 @@ def report_upstream_error(
     )
 
 
+def report_owner_activity(activity: str, client_tag: str) -> None:
+    """Count an org's first successful tool call from a client.
+
+    ``activity`` is ``activated`` (the first ever) or ``active`` (the first today).
+    """
+    _dogstatsd_send(
+        f"mcp.owners.{activity}", 1, "c", extra_tags=[f"mcp_client:{client_tag}"]
+    )
+
+
 _AUTH_REJECT_REASONS = frozenset({"missing", "invalid", "api_key", "oauth"})
 
 

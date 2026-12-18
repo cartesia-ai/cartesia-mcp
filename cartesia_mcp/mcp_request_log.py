@@ -6,6 +6,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import time
 import typing
 from collections.abc import AsyncIterator, Callable
@@ -18,6 +19,7 @@ from starlette.responses import Response
 from starlette.types import ASGIApp
 
 from cartesia_mcp.credentials import looks_like_cartesia_api_key
+from cartesia_mcp.mcp_activity import record_successful_tool_call
 from cartesia_mcp.mcp_host_client import (
     durable_host_client_key,
     remember_host_client,
@@ -187,6 +189,21 @@ def origin_secret_check(request: Request) -> str:
     return "valid" if hmac.compare_digest(presented, expected) else "invalid"
 
 
+_COUNTRY = re.compile(r"^[A-Z]{2}$")
+_STATE = re.compile(r"^[A-Z0-9]{1,3}$")
+
+
+def viewer_region(request: Request) -> str | None:
+    """Caller location as ``US-CA`` or ``DE``, from Cloudflare headers trusted only with the origin secret."""
+    if origin_secret_check(request) != "valid":
+        return None
+    country = request.headers.get("cf-ipcountry", "").strip().upper()
+    if not _COUNTRY.fullmatch(country):
+        return None
+    state = request.headers.get("cloudfront-viewer-country-region", "").strip().upper()
+    return f"{country}-{state}" if _STATE.fullmatch(state) else country
+
+
 class McpRequestLogMiddleware(BaseHTTPMiddleware):
     def __init__(self, app: ASGIApp) -> None:
         super().__init__(app)
@@ -273,6 +290,14 @@ class McpRequestLogMiddleware(BaseHTTPMiddleware):
                 fields["tool"] = tool_name
                 fields["outcome"] = outcome
                 fields["duration_ms"] = round(duration_ms)
+                if outcome == "ok":
+                    record_successful_tool_call(
+                        identity.owner_id,
+                        mcp_client,
+                        user_id=identity.user_id,
+                        tool=tool_name,
+                        region=viewer_region(request),
+                    )
             logger.info(json.dumps(fields, separators=(",", ":")))
 
         if tool_name is None:

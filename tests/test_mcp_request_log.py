@@ -735,3 +735,45 @@ def test_report_http_request_bounds_tags(monkeypatch):
         assert tag in second
     for tag in ("rpc:none", "protocol_version:none", "status_class:2xx"):
         assert tag in third
+
+
+def test_ok_tool_call_records_activity_for_the_org(monkeypatch):
+    _reset_store()
+    token = _mint_oauth_token()
+    seen: list[tuple] = []
+    monkeypatch.setattr(
+        "cartesia_mcp.mcp_request_log.record_successful_tool_call",
+        lambda owner, client, **kw: seen.append((owner, client, kw)),
+    )
+    _client_app().post(
+        "/mcp",
+        headers={"authorization": f"Bearer {token}"},
+        json={
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": "list_voices", "arguments": {}},
+        },
+    )
+    assert len(seen) == 1 and seen[0][0]
+    assert seen[0][2]["tool"] == "list_voices" and seen[0][2]["user_id"]
+
+
+def test_viewer_region_is_trusted_only_with_the_origin_secret(monkeypatch):
+    from cartesia_mcp.mcp_request_log import viewer_region
+
+    monkeypatch.setenv("MCP_ORIGIN_SECRET", "origin-secret-test-value")
+
+    def region(headers: dict[str, str]) -> str | None:
+        scope = {
+            "type": "http",
+            "headers": [(k.encode(), v.encode()) for k, v in headers.items()],
+        }
+        return viewer_region(Request(scope))
+
+    cdn = {"x-origin-secret": "origin-secret-test-value", "cf-ipcountry": "US"}
+    assert region({**cdn, "cloudfront-viewer-country-region": "CA"}) == "US-CA"
+    assert region(cdn) == "US"
+    assert (
+        region({"cf-ipcountry": "US", "cloudfront-viewer-country-region": "CA"}) is None
+    )
