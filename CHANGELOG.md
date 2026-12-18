@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.19.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.18.0...cartesia-mcp-v1.19.0) (2026-12-18)
+
+
+### Features
+
+* classify streamed tool results and time every tool call ([#238](https://github.com/cartesia-ai/cartesia-mcp/issues/238)) ([468c4ce](https://github.com/cartesia-ai/cartesia-mcp/commit/468c4cef6841c207402332de11e63a5ae5d521c7))
+* count activated and daily active orgs, and report first calls for Mixpanel ([#240](https://github.com/cartesia-ai/cartesia-mcp/issues/240)) ([c039509](https://github.com/cartesia-ai/cartesia-mcp/commit/c039509eb6823989a7f2b16516715977fb40d983))
+* count Cartesia API failures behind tool calls ([#239](https://github.com/cartesia-ai/cartesia-mcp/issues/239)) ([f16afa8](https://github.com/cartesia-ai/cartesia-mcp/commit/f16afa8757a4c29f0b429980f3d4fb575ef366e6))
+* count hosted /mcp responses as mcp.http.requests ([#237](https://github.com/cartesia-ai/cartesia-mcp/issues/237)) ([71a52a1](https://github.com/cartesia-ai/cartesia-mcp/commit/71a52a1cc4b8d96d4e6bc2c70f54938627bc88e1))
+
+
+### Bug Fixes
+
+* tag metrics with the service name the logs use ([#246](https://github.com/cartesia-ai/cartesia-mcp/issues/246)) ([b7fefc8](https://github.com/cartesia-ai/cartesia-mcp/commit/b7fefc8c092af1e797e99f89a0f12a0fd5339fa3))
+* upgrade node to 26.15.1 ([#249](https://github.com/cartesia-ai/cartesia-mcp/issues/249)) ([cef3348](https://github.com/cartesia-ai/cartesia-mcp/commit/cef3348e595ed3bace0d3a856980fbf8429cf70f))
+
 ## [1.18.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.17.0...cartesia-mcp-v1.18.0) (2026-12-18)
 
 
