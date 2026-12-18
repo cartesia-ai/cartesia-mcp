@@ -3,6 +3,7 @@
 import json
 import logging
 import socket
+import time
 
 from mcp.server.auth.provider import AuthorizationParams
 from mcp.shared.auth import OAuthClientInformationFull
@@ -489,3 +490,160 @@ def test_report_auth_rejected_emits_tagged_count(monkeypatch):
     assert b"mcp.auth.rejected:1|c|" in sent[0]
     assert b"reason:invalid" in sent[0]
     assert b"reason:invalid" in sent[1]
+
+
+def _sse(*messages: dict) -> bytes:
+    return b"".join(
+        b"event: message\r\ndata: " + json.dumps(m).encode() + b"\r\n\r\n"
+        for m in messages
+    )
+
+
+def test_sse_tool_call_outcome_uses_final_response():
+    from cartesia_mcp.mcp_request_log import sse_tool_call_outcome
+
+    progress = {"jsonrpc": "2.0", "method": "notifications/progress", "params": {}}
+    ok = {"jsonrpc": "2.0", "id": 1, "result": {"content": [], "isError": False}}
+    tool_error = {"jsonrpc": "2.0", "id": 1, "result": {"isError": True}}
+    rpc_error = {"jsonrpc": "2.0", "id": 1, "error": {"code": -32602}}
+    assert sse_tool_call_outcome(200, _sse(progress, ok)) == "ok"
+    assert sse_tool_call_outcome(200, _sse(progress, tool_error)) == "tool_error"
+    assert sse_tool_call_outcome(200, _sse(rpc_error)) == "rpc_error"
+    assert sse_tool_call_outcome(200, _sse(progress)) == "unknown"
+    assert sse_tool_call_outcome(200, b"data: not json\n\n") == "unknown"
+    assert sse_tool_call_outcome(200, None) == "unknown"
+    assert sse_tool_call_outcome(500, _sse(ok)) == "http_error"
+
+
+def _streaming_app(stream: bytes) -> TestClient:
+    from starlette.responses import StreamingResponse
+
+    async def _stream(_: Request) -> StreamingResponse:
+        async def body():
+            # Two chunks, split mid-event, like a real SSE writer.
+            yield stream[:10]
+            yield stream[10:]
+
+        return StreamingResponse(body(), media_type="text/event-stream")
+
+    app = Starlette(routes=[Route("/mcp", endpoint=_stream, methods=["POST"])])
+    app.add_middleware(McpRequestLogMiddleware)
+    return TestClient(app)
+
+
+def test_streamed_tool_call_is_classified_and_timed(caplog, monkeypatch):
+    _reset_store()
+    calls: list[tuple[str, str, float]] = []
+    monkeypatch.setattr(
+        "cartesia_mcp.mcp_request_log.report_tool_call",
+        lambda tool, outcome, ms, **_kw: calls.append((tool, outcome, ms)),
+    )
+    stream = _sse(
+        {"jsonrpc": "2.0", "method": "notifications/progress", "params": {}},
+        {"jsonrpc": "2.0", "id": 1, "result": {"isError": True, "content": []}},
+    )
+    with caplog.at_level(logging.INFO, logger="cartesia_mcp.mcp"):
+        response = _streaming_app(stream).post(
+            "/mcp",
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": "text_to_speech", "arguments": {}},
+            },
+        )
+    assert response.content == stream
+    assert [c[:2] for c in calls] == [("text_to_speech", "tool_error")]
+    assert calls[0][2] >= 0
+    payload = _mcp_request_payloads(caplog)[-1]
+    assert payload["outcome"] == "tool_error"
+    assert payload["tool"] == "text_to_speech"
+    assert isinstance(payload["duration_ms"], int)
+
+
+def test_json_tool_call_is_timed(monkeypatch):
+    _reset_store()
+    durations: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        "cartesia_mcp.mcp_request_log.report_tool_call",
+        lambda tool, outcome, _ms, **_kw: durations.append((tool, outcome)),
+    )
+    _client_app().post(
+        "/mcp",
+        json={
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": "list_voices", "arguments": {}},
+        },
+    )
+    assert durations == [("list_voices", "ok")]
+
+
+_TOOLS_CALL = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "tools/call",
+    "params": {"name": "get_agent_call_logs", "arguments": {}},
+}
+
+
+def _large_ok_stream() -> bytes:
+    text = "x" * 300_000
+    result = {"content": [{"type": "text", "text": text}], "isError": False}
+    return _sse({"jsonrpc": "2.0", "id": 1, "result": result})
+
+
+def test_large_streamed_result_is_still_classified(monkeypatch):
+    _reset_store()
+    calls: list[str] = []
+    monkeypatch.setattr(
+        "cartesia_mcp.mcp_request_log.report_tool_call",
+        lambda _tool, outcome, _ms, **_kw: calls.append(outcome),
+    )
+    stream = _large_ok_stream()
+    response = _streaming_app(stream).post("/mcp", json=_TOOLS_CALL)
+    assert response.content == stream
+    assert calls == ["ok"]
+
+
+def test_streamed_result_over_the_cap_is_sent_in_full_but_unclassified(monkeypatch):
+    _reset_store()
+    calls: list[str] = []
+    monkeypatch.setattr(
+        "cartesia_mcp.mcp_request_log.report_tool_call",
+        lambda _tool, outcome, _ms, **_kw: calls.append(outcome),
+    )
+    monkeypatch.setattr("cartesia_mcp.mcp_request_log.MAX_BUFFERED_BODY_BYTES", 1000)
+    stream = _large_ok_stream()
+    response = _streaming_app(stream).post("/mcp", json=_TOOLS_CALL)
+    assert response.content == stream
+    assert calls == ["unknown"]
+
+
+def test_observe_stream_reports_once_on_disconnect_and_times_the_last_chunk():
+    import asyncio
+
+    from cartesia_mcp.mcp_request_log import _observe_stream
+
+    async def chunks():
+        yield b"data: one\n\n"
+        yield b"data: two\n\n"
+
+    async def read(stop_after: int) -> list[tuple[bytes | None, float]]:
+        done: list[tuple[bytes | None, float]] = []
+        stream = _observe_stream(chunks(), lambda data, at: done.append((data, at)))
+        started = time.monotonic()
+        seen = 0
+        async for _ in stream:
+            seen += 1
+            if seen == stop_after:
+                await asyncio.sleep(0.2)
+                break
+        await stream.aclose()
+        assert len(done) == 1
+        assert done[0][1] - started < 0.1
+        return done
+
+    assert asyncio.run(read(1))[0][0] == b"data: one\n\n"
+    assert asyncio.run(read(2))[0][0] == b"data: one\n\ndata: two\n\n"

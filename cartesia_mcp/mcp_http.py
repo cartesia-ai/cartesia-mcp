@@ -182,7 +182,7 @@ def mcp_rate_limit_bucket(request: Request) -> str:
     return f"ip:{client_ip(request)}"
 
 
-MAX_BUFFERED_BODY_BYTES = 256 * 1024
+MAX_BUFFERED_BODY_BYTES = 1024 * 1024
 
 
 def _rebuild_response(response: Response, data: bytes) -> Response:

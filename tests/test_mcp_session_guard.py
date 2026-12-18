@@ -361,7 +361,7 @@ def test_health_includes_session_count():
     }
 
 
-def test_report_tool_call_emits_dogstatsd_count(monkeypatch):
+def test_report_tool_call_emits_count_and_duration(monkeypatch):
     sent: list[bytes] = []
 
     class _Sock:
@@ -380,17 +380,20 @@ def test_report_tool_call_emits_dogstatsd_count(monkeypatch):
         "cartesia_mcp.mcp_session_guard.socket.socket",
         lambda *_args, **_kwargs: _Sock(),
     )
-    report_tool_call("text_to_speech", "ok", mcp_client="cursor-vscode")
-    report_tool_call("bad tool", "nope")
-    assert len(sent) == 2
-    assert b"mcp.tool.calls:1|c|" in sent[0]
-    assert b"tool:text_to_speech" in sent[0]
-    assert b"outcome:ok" in sent[0]
-    assert b"mcp_client:cursor-vscode" in sent[0]
-    assert b"env:test" in sent[0]
-    assert b"tool:other" in sent[1]
-    assert b"outcome:unknown" in sent[1]
-    assert b"mcp_client:other" in sent[1]
+    report_tool_call("text_to_speech", "ok", 12.345, mcp_client="cursor-vscode")
+    report_tool_call("bad tool", "nope", 1.0)
+    count, duration, bad_count, bad_duration = (p.decode() for p in sent)
+    assert count.startswith("mcp.tool.calls:1|c|")
+    assert duration.startswith("mcp.tool.duration:12.3|d|")
+    for payload in (count, duration):
+        assert "tool:text_to_speech" in payload
+        assert "outcome:ok" in payload
+        assert "mcp_client:cursor-vscode" in payload
+        assert "env:test" in payload
+    for payload in (bad_count, bad_duration):
+        assert "tool:other" in payload
+        assert "outcome:unknown" in payload
+        assert "mcp_client:other" in payload
 
 
 def test_report_output_directory_metrics_emits_dogstatsd(monkeypatch):
