@@ -145,7 +145,7 @@ def hosted_streamable_http_kwargs() -> dict[str, Any]:
     Stateless: every request is served on its own and no ``Mcp-Session-Id`` is
     issued, so any replica can serve any request. Stateful in-memory sessions
     broke once hosted MCP ran more than one replica: a session opened on one
-    replica got 404 when the next request reached another (PROD-1968).
+    replica got 404 when the next request reached another.
 
     Stateless mode in the SDK accepts ``GET /mcp`` and then closes the stream at
     once, which sent some clients into a reconnect loop (#82).
