@@ -88,7 +88,7 @@ websockets = [
 
 [[package]]
 name = "cartesia-mcp"
-version = "1.15.4"
+version = "1.17.0"
 source = { editable = "." }
 dependencies = [
     { name = "cartesia", extra = ["websockets"] },

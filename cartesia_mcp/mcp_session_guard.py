@@ -73,7 +73,7 @@ def _dogstatsd_addr() -> tuple[str, int] | None:
 
 
 def _dogstatsd_tags() -> str:
-    tags = ["service:cartesia-mcp"]
+    tags = ["service:mcp-cartesia-ai"]
     env = os.environ.get("DD_ENV")
     if env:
         tags.append(f"env:{env}")
