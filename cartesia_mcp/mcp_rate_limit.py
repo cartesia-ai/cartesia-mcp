@@ -16,16 +16,20 @@ from cartesia_mcp.mcp_http import (
 from cartesia_mcp.oauth_store import oauth_store
 from cartesia_mcp.register_rate_limit import client_ip
 
-# General /mcp burst; reconnect storms still need initialize-specific limits below.
-MCP_RATE_LIMIT = 30
+# Documented in README "Hosted sessions and rate limits" — update both together.
+
+# General /mcp burst. Agents fan out parallel tool calls, so this sits well above one
+# call per second; reconnect storms still need initialize-specific limits below.
+MCP_RATE_LIMIT = 100
 MCP_RATE_WINDOW_SECONDS = 10
 
-# Secondary IP bucket so one egress cannot mint sessions across many API keys.
-MCP_IP_RATE_LIMIT = 120
+# Secondary IP bucket so one egress cannot spread load across many API keys. Hosted
+# clients such as claude.ai share egress IPs across customers, so keep it a few
+# multiples of MCP_RATE_LIMIT.
+MCP_IP_RATE_LIMIT = 300
 MCP_IP_RATE_WINDOW_SECONDS = 10
 
 # New session handshakes are expensive; keep well below general /mcp throughput.
-# Documented in README "Hosted sessions and rate limits" — update both together.
 MCP_INITIALIZE_RATE_LIMIT = 5
 MCP_INITIALIZE_RATE_WINDOW_SECONDS = 60
 MCP_INITIALIZE_IP_RATE_LIMIT = 15
