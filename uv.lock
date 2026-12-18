@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.13"
 resolution-markers = [
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform == 'win32'",
@@ -66,7 +66,7 @@ wheels = [
 
 [[package]]
 name = "cartesia"
-version = "5.6.0"
+version = "5.7.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
@@ -76,9 +76,9 @@ dependencies = [
     { name = "sniffio" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/be/7a/545bca42eeb6c45eac0f552bc7cc8fd82aa0555e1f9439188a0ba2092bba/cartesia-5.6.0.tar.gz", hash = "sha256:afd0a31df6a0d547c4ef4fde963b74fae624598d5d77bfdfb1d2da2d5d4519eb", size = 417749, upload-time = "2026-12-16T01:03:29.109Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/94/31/8c8207c8849a1db4a6fcc139f93e9dd45776eccc4207b352f500514cd07f/cartesia-5.7.0.tar.gz", hash = "sha256:b744b17a384469479d327c5792252985b5d90efbf59f890f3c2027fb2be615ce", size = 419608, upload-time = "2026-12-17T22:58:42.581Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0d/c7/2185760197a96c022aef38f25914decb54a34d571f469cd959e137e1af7e/cartesia-5.6.0-py3-none-any.whl", hash = "sha256:0255cc3937be157aa5e4f3a0280f4314c773eb7a81b86a0dc14505cadb200d81", size = 363739, upload-time = "2026-12-16T01:03:30.413Z" },
+    { url = "https://files.pythonhosted.org/packages/6b/64/facf17cac99f14ef2d5dc533d8855a362c3ab611a990b92600aee27f754e/cartesia-5.7.0-py3-none-any.whl", hash = "sha256:1fb46fe76cd33463818dbdf89173333826ba67659ed36551aa1126842f120b84", size = 366090, upload-time = "2026-12-17T22:58:43.914Z" },
 ]
 
 [package.optional-dependencies]
@@ -88,7 +88,7 @@ websockets = [
 
 [[package]]
 name = "cartesia-mcp"
-version = "1.15.4"
+version = "1.17.0"
 source = { editable = "." }
 dependencies = [
     { name = "cartesia", extra = ["websockets"] },
@@ -114,7 +114,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "cartesia", extras = ["websockets"], specifier = ">=5.6.0,<6" },
+    { name = "cartesia", extras = ["websockets"], specifier = ">=5.7.0,<6" },
     { name = "cryptography", specifier = ">=44.0.0" },
     { name = "ddtrace", marker = "extra == 'hosted'", specifier = ">=4.8.2,<5" },
     { name = "httpx", specifier = ">=0.28.1" },
