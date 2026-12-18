@@ -14,6 +14,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import Icon, ToolAnnotations
 from mcp.types import Tool as MCPTool
 
+from cartesia_mcp.mcp_session_guard import report_upstream_error
 from cartesia_mcp.offload_sync import offload_sync_callable
 from cartesia_mcp.tool_visibility import is_tool_visible
 
@@ -48,14 +49,26 @@ def _api_status_error_message(exc: APIStatusError) -> str:
     return json.dumps(error, ensure_ascii=False)
 
 
-def _api_errors_as_tool_errors(fn: Callable[..., Any]) -> Callable[..., Any]:
+def _api_errors_as_tool_errors(
+    fn: Callable[..., Any], tool_name: str | None = None
+) -> Callable[..., Any]:
+    name = tool_name or getattr(fn, "__name__", "other")
+
     @functools.wraps(fn)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         try:
             return fn(*args, **kwargs)
         except APIStatusError as exc:
+            body = exc.body if isinstance(exc.body, dict) else {}
+            error_code = body.get("error_code")
+            report_upstream_error(
+                name,
+                exc.status_code,
+                error_code=error_code if isinstance(error_code, str) else None,
+            )
             raise ToolError(_api_status_error_message(exc)) from exc
         except APIConnectionError as exc:
+            report_upstream_error(name, None)
             raise ToolError(_CONNECTION_ERROR_MESSAGE) from exc
 
     return wrapper
@@ -155,7 +168,7 @@ class CartesiaMCP(MCPServer):
     ) -> None:
         # Sync SDK tools must not block uvicorn's event loop (Render /health).
         super().add_tool(
-            offload_sync_callable(_api_errors_as_tool_errors(fn)),
+            offload_sync_callable(_api_errors_as_tool_errors(fn, name)),
             name=name,
             title=title,
             description=inspect.cleandoc(description) if description else description,
