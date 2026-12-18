@@ -202,6 +202,47 @@ def report_oauth_step(
     )
 
 
+_HTTP_METHODS = frozenset({"GET", "POST", "DELETE", "HEAD", "OPTIONS"})
+_RPC_TAG = re.compile(r"^[A-Za-z0-9_/.]{1,48}$")
+_PROTOCOL_VERSION_TAG = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def report_http_request(
+    status: int,
+    *,
+    method: str,
+    rpc: str | None,
+    auth: str,
+    protocol_version: str | None,
+    mcp_client: str | None = None,
+) -> None:
+    """Count one /mcp response. Kept as a metric (15-month retention) so status
+    trends outlive the ~7-day log retention. Every tag is bounded."""
+    safe_method = method if method in _HTTP_METHODS else "other"
+    safe_rpc = "none" if not rpc else rpc if _RPC_TAG.fullmatch(rpc) else "other"
+    safe_auth = auth if auth in _AUTH_REJECT_REASONS else "other"
+    if not protocol_version:
+        safe_version = "none"
+    elif _PROTOCOL_VERSION_TAG.fullmatch(protocol_version):
+        safe_version = protocol_version
+    else:
+        safe_version = "other"
+    _dogstatsd_send(
+        "mcp.http.requests",
+        1,
+        "c",
+        extra_tags=[
+            f"status:{status}",
+            f"status_class:{status // 100}xx",
+            f"method:{safe_method}",
+            f"rpc:{safe_rpc}",
+            f"auth:{safe_auth}",
+            f"protocol_version:{safe_version}",
+            f"mcp_client:{dogstatsd_mcp_client_tag(mcp_client)}",
+        ],
+    )
+
+
 def report_session_metrics(active: int, *, evicted: int = 0) -> None:
     _dogstatsd_send("mcp.sessions.active", active, "g")
     _dogstatsd_send("mcp.sessions.cap", MCP_MAX_CONCURRENT_SESSIONS, "g")

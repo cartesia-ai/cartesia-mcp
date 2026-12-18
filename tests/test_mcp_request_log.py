@@ -340,10 +340,11 @@ def test_mcp_request_log_reads_client_info_from_stateless_tool_call(
     assert payload["tool"] == "text_to_speech"
     assert payload["mcp_client"] == "codex"
     assert payload["mcp_client_version"] == "0.9.0"
-    metric = statsd.recv(4096)
+    metrics = [statsd.recv(4096) for _ in range(3)]
     statsd.close()
-    assert b"mcp.tool.calls:1|c|" in metric
-    assert b"mcp_client:codex" in metric
+    tool_calls = [m for m in metrics if m.startswith(b"mcp.tool.calls:1|c|")]
+    assert len(tool_calls) == 1
+    assert b"mcp_client:codex" in tool_calls[0]
 
 
 def test_mcp_request_log_records_tool_call(caplog):
@@ -647,3 +648,90 @@ def test_observe_stream_reports_once_on_disconnect_and_times_the_last_chunk():
 
     assert asyncio.run(read(1))[0][0] == b"data: one\n\n"
     assert asyncio.run(read(2))[0][0] == b"data: one\n\ndata: two\n\n"
+
+
+def test_every_mcp_response_is_counted(monkeypatch):
+    _reset_store()
+    calls: list[tuple[int, dict]] = []
+    monkeypatch.setattr(
+        "cartesia_mcp.mcp_request_log.report_http_request",
+        lambda status, **kw: calls.append((status, kw)),
+    )
+    _rejecting_app().post(
+        "/mcp",
+        headers={"mcp-protocol-version": "2025-11-25"},
+        json={"jsonrpc": "2.0", "method": "initialize", "id": 1},
+    )
+    assert calls == [
+        (
+            401,
+            {
+                "method": "POST",
+                "rpc": "initialize",
+                "auth": "missing",
+                "protocol_version": "2025-11-25",
+                "mcp_client": None,
+            },
+        )
+    ]
+
+
+def test_report_http_request_bounds_tags(monkeypatch):
+    from cartesia_mcp.mcp_session_guard import report_http_request
+
+    sent: list[bytes] = []
+
+    class _Sock:
+        def setblocking(self, _flag: bool) -> None:
+            return None
+
+        def sendto(self, payload: bytes, _addr: tuple[str, int]) -> None:
+            sent.append(payload)
+
+        def close(self) -> None:
+            return None
+
+    monkeypatch.setenv("DD_DOGSTATSD_URL", "udp://127.0.0.1:8125")
+    monkeypatch.setattr(
+        "cartesia_mcp.mcp_session_guard.socket.socket",
+        lambda *_args, **_kwargs: _Sock(),
+    )
+    report_http_request(
+        404,
+        method="POST",
+        rpc="tools/call",
+        auth="oauth",
+        protocol_version="2025-11-25",
+        mcp_client="Cursor",
+    )
+    report_http_request(
+        405,
+        method="PROPFIND",
+        rpc="x" * 100,
+        auth="weird",
+        protocol_version="latest",
+    )
+    report_http_request(
+        200, method="GET", rpc=None, auth="api_key", protocol_version=None
+    )
+    first, second, third = (p.decode() for p in sent)
+    assert first.startswith("mcp.http.requests:1|c|")
+    for tag in (
+        "status:404",
+        "status_class:4xx",
+        "method:POST",
+        "rpc:tools/call",
+        "auth:oauth",
+        "protocol_version:2025-11-25",
+    ):
+        assert tag in first
+    for tag in (
+        "status:405",
+        "method:other",
+        "rpc:other",
+        "auth:other",
+        "protocol_version:other",
+    ):
+        assert tag in second
+    for tag in ("rpc:none", "protocol_version:none", "status_class:2xx"):
+        assert tag in third
