@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.18.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.17.0...cartesia-mcp-v1.18.0) (2026-12-18)
+
+
+### Features
+
+* bump cartesia SDK to 5.7.0 for per-language initial messages ([#245](https://github.com/cartesia-ai/cartesia-mcp/issues/245)) ([443ce32](https://github.com/cartesia-ai/cartesia-mcp/commit/443ce32653d9b0ca5615d473f4e4d40c16ce32ff))
+
 ## [1.17.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.16.0...cartesia-mcp-v1.17.0) (2026-12-17)
 
 
