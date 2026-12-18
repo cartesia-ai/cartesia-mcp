@@ -1,13 +1,14 @@
 """Activation and daily-active org counters."""
 
-from cartesia_mcp import mcp_activity
+from cartesia_mcp import mcp_activity, mcp_session_guard
 from cartesia_mcp.oauth_store import MemoryBackend, oauth_store
 
 
 def _capture(monkeypatch) -> list[tuple[str, list[str]]]:
     sent: list[tuple[str, list[str]]] = []
+    monkeypatch.setenv("MCP_INTERNAL_SECRET", "s3cret")
     monkeypatch.setattr(
-        mcp_activity,
+        mcp_session_guard,
         "_dogstatsd_send",
         lambda metric, _v, _k, extra_tags=None: sent.append((metric, extra_tags or [])),
     )
@@ -65,7 +66,9 @@ def test_first_call_and_day_per_user_and_client_report_to_backend(monkeypatch):
     _capture(monkeypatch)
     reported: list[tuple] = []
     monkeypatch.setattr(
-        mcp_activity, "report_user_activity", lambda *a: reported.append(a)
+        mcp_activity,
+        "report_user_activity",
+        lambda *a, **kw: reported.append((*a, kw["user_id"], kw["tool"], kw["region"])),
     )
     for _ in range(2):
         mcp_activity.record_successful_tool_call(
@@ -76,10 +79,10 @@ def test_first_call_and_day_per_user_and_client_report_to_backend(monkeypatch):
     )
     mcp_activity.record_successful_tool_call("org_a", "Cursor")
     assert reported == [
-        ("first_tool_call", "user_1", "org_a", "Cursor", "text_to_speech", "US-CA"),
-        ("active_day", "user_1", "org_a", "Cursor", "text_to_speech", "US-CA"),
-        ("first_tool_call", "user_2", "org_a", "Cursor", "list_voices", None),
-        ("active_day", "user_2", "org_a", "Cursor", "list_voices", None),
+        ("first_tool_call", "user_1", "text_to_speech", "US-CA"),
+        ("active_day", "user_1", "text_to_speech", "US-CA"),
+        ("first_tool_call", "user_2", "list_voices", None),
+        ("active_day", "user_2", "list_voices", None),
     ]
 
 
@@ -89,7 +92,7 @@ def test_next_day_reports_active_day_only(monkeypatch):
     monkeypatch.setattr(
         mcp_activity,
         "report_user_activity",
-        lambda activity, *_a: reported.append(activity),
+        lambda activity, **_kw: reported.append(activity),
     )
     mcp_activity.record_successful_tool_call(
         "org_a", "Cursor", user_id="user_1", tool="t"
@@ -134,7 +137,14 @@ def test_backend_post_sends_secret_and_body(monkeypatch):
 
     monkeypatch.setattr(mcp_activity.threading, "Thread", _Inline)
     mcp_activity.report_user_activity(
-        "active_day", "user_1", "org_a", "Cursor", "tts", "US-CA"
+        "active_day",
+        "user_1",
+        "org_a",
+        "Cursor",
+        "tts",
+        "US-CA",
+        secret="s3cret",
+        claim="k",
     )
     assert posted == [
         {
@@ -152,13 +162,51 @@ def test_backend_post_sends_secret_and_body(monkeypatch):
     ]
 
 
-def test_backend_post_needs_the_internal_secret(monkeypatch):
-    monkeypatch.delenv("MCP_INTERNAL_SECRET", raising=False)
+def test_missing_secret_does_not_use_up_the_users_keys(monkeypatch):
+    _capture(monkeypatch)
+    reported: list[str] = []
     monkeypatch.setattr(
-        mcp_activity.threading,
-        "Thread",
-        lambda **_kw: (_ for _ in ()).throw(AssertionError("must not start")),
+        mcp_activity,
+        "report_user_activity",
+        lambda activity, **_kw: reported.append(activity),
     )
-    mcp_activity.report_user_activity(
-        "first_tool_call", "user_1", "org_a", "Cursor", "tts", None
+    monkeypatch.delenv("MCP_INTERNAL_SECRET")
+    mcp_activity.record_successful_tool_call("org_a", "Cursor", user_id="u", tool="t")
+    assert reported == []
+    monkeypatch.setenv("MCP_INTERNAL_SECRET", "s3cret")
+    mcp_activity.record_successful_tool_call("org_a", "Cursor", user_id="u", tool="t")
+    assert reported == ["first_tool_call", "active_day"]
+
+
+def test_failed_backend_post_releases_the_key_so_a_later_call_retries(monkeypatch):
+    _capture(monkeypatch)
+    monkeypatch.setenv("BACKEND_URL", "https://backend.example/")
+
+    def _down(*_a, **_k):
+        raise mcp_activity.httpx.ConnectError("down")
+
+    class _Inline:
+        def __init__(self, target, args, daemon):
+            self._run = lambda: target(*args)
+
+        def start(self) -> None:
+            self._run()
+
+    monkeypatch.setattr(mcp_activity.httpx, "post", _down)
+    monkeypatch.setattr(mcp_activity.threading, "Thread", _Inline)
+    mcp_activity.record_successful_tool_call("org_a", "Cursor", user_id="u", tool="t")
+
+    posted: list[str] = []
+
+    class _Resp:
+        def raise_for_status(self) -> None:
+            return None
+
+    monkeypatch.setattr(
+        mcp_activity.httpx,
+        "post",
+        lambda _url, *, json, **_kw: posted.append(json["activity"]) or _Resp(),
     )
+    mcp_activity.record_successful_tool_call("org_a", "Cursor", user_id="u", tool="t")
+    mcp_activity.record_successful_tool_call("org_a", "Cursor", user_id="u", tool="t")
+    assert posted == ["first_tool_call", "active_day"]

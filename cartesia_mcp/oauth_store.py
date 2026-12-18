@@ -485,6 +485,10 @@ class OAuthStore:
         """True the first time key is seen within ttl_seconds (activity counters)."""
         return self._backend.incr(f"{_KEY_ACTIVITY}{key}", ttl_seconds=ttl_seconds) == 1
 
+    def release_first(self, key: str) -> None:
+        """Forget a mark_first key so its next call counts as the first again."""
+        self._backend.delete(f"{_KEY_ACTIVITY}{key}")
+
     def create_pending_session(
         self,
         client_id: str,
