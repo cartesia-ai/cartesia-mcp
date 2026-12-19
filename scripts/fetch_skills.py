@@ -14,7 +14,7 @@ import tarfile
 import urllib.request
 from pathlib import Path
 
-SKILLS_REF = "05fa1da505c37344c1734f16508e96bf679c5c98"
+SKILLS_REF = "d60f9bf0db04a0572fafa94bbaccf2a4452dd8ac"
 TARBALL_URL = f"https://codeload.github.com/cartesia-ai/skills/tar.gz/{SKILLS_REF}"
 DEST = Path(__file__).resolve().parents[1] / "cartesia_mcp" / "skills"
 
