@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.20.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.19.1...cartesia-mcp-v1.20.0) (2026-12-20)
+
+
+### Features
+
+* allow Viktor hosted MCP OAuth callback ([#255](https://github.com/cartesia-ai/cartesia-mcp/issues/255)) ([c6db83e](https://github.com/cartesia-ai/cartesia-mcp/commit/c6db83e8794de9d903df03f20edf79c325baed34))
+
+
+### Bug Fixes
+
+* pass say_verbatim through agent tools and document per-call voicemail messages ([#242](https://github.com/cartesia-ai/cartesia-mcp/issues/242)) ([baefcde](https://github.com/cartesia-ai/cartesia-mcp/commit/baefcdeedd86efb049f6428b14a9706d0033d077))
+
 ## [1.19.1](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.19.0...cartesia-mcp-v1.19.1) (2026-12-18)
 
 
