@@ -1,6 +1,7 @@
 import { App } from "@modelcontextprotocol/ext-apps/app-with-deps";
 
 import { audioMimeType, canBuildCurl, curlSnippet, outputFilename } from "./request.js";
+import { applyThemeFromHostContext } from "./theme.js";
 
 const BAR_COUNT = 110;
 const BAR_GAP = 2;
@@ -366,6 +367,12 @@ const app = new App({ name: "Cartesia TTS Player", version: "1.0.0" });
 app.ontoolresult = (params) => {
   if (!params?.isError) applyPayload(extractPayload(params));
 };
+app.addEventListener("hostcontextchanged", (ctx) => {
+  applyThemeFromHostContext(ctx);
+});
+// System preference until the host handshake provides theme / CSS variables.
+applyThemeFromHostContext(null);
 await app.connect();
+applyThemeFromHostContext(app.getHostContext());
 hostCapabilities = app.getHostCapabilities() ?? {};
 refreshControls();
