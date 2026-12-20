@@ -74,6 +74,15 @@ jobs:
       - name: Build player bundle
         run: npm run build
 
+      # Dual light/dark theming must survive the Vite/Lightning CSS minify step.
+      - name: Assert dual-theme CSS shipped
+        run: |
+          html=../cartesia_mcp/static/tts-player.html
+          grep -q 'color-scheme:light dark' "$html"
+          grep -q -- '--color-background-primary' "$html"
+          grep -q -- '--color-text-primary' "$html"
+          grep -q 'prefers-color-scheme: dark' "$html"
+
       # The built HTML is what ships in the wheel, so it must match the source.
       - name: Check committed bundle is up to date
         run: |
