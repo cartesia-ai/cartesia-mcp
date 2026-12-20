@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.21.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.20.0...cartesia-mcp-v1.21.0) (2026-12-20)
+
+
+### Features
+
+* support light and dark themes in the TTS player ([#257](https://github.com/cartesia-ai/cartesia-mcp/issues/257)) ([f175d9a](https://github.com/cartesia-ai/cartesia-mcp/commit/f175d9ab18791d1fe54767a79ee8c9653d689240))
+
 ## [1.20.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.19.1...cartesia-mcp-v1.20.0) (2026-12-20)
 
 
