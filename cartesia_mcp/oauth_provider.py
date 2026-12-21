@@ -57,6 +57,8 @@ _HTTPS_REDIRECT_EXACT = frozenset(
         ("api.devin.ai", "/mcp/oauth/callback"),
         # Viktor hosted MCP clients (https://viktor.com).
         ("api.viktor.com", "/api/mcp/callback"),
+        # Truto hosted MCP connections (https://truto.one).
+        ("api.truto.one", "/connect/cartesiamcp/callback"),
         # Antigravity: local app, then Remote Agents.
         ("antigravity.google", "/oauth-callback"),
         ("antigravity.google.com", "/oauth/callback"),

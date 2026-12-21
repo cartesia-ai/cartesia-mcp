@@ -44,6 +44,7 @@ def _reset_store() -> None:
         ("https://insiders.vscode.dev/redirect", True),
         ("https://api.devin.ai/mcp/oauth/callback", True),
         ("https://api.viktor.com/api/mcp/callback", True),
+        ("https://api.truto.one/connect/cartesiamcp/callback", True),
         ("https://antigravity.google/oauth-callback", True),
         ("https://antigravity.google.com/oauth/callback", True),
         (
