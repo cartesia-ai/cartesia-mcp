@@ -770,10 +770,11 @@ app.ontoolresult = (params) => {
   const v = payload?.voice && typeof payload.voice === "object" ? payload.voice : payload;
   if (v && typeof v === "object") renderVoice(v);
 };
+// A change carries only what changed (e.g. displayMode alone); the merged
+// context keeps the host's theme. With no host theme, follow the OS.
 app.addEventListener("hostcontextchanged", (ctx) => {
-  applyThemeFromHostContext(ctx, { prefersDark: true });
+  applyThemeFromHostContext(app.getHostContext() ?? ctx);
 });
-// The palette is dark-first; follow the host once the handshake says otherwise.
-applyThemeFromHostContext(null, { prefersDark: true });
+applyThemeFromHostContext(null);
 await app.connect();
-applyThemeFromHostContext(app.getHostContext(), { prefersDark: true });
+applyThemeFromHostContext(app.getHostContext());
