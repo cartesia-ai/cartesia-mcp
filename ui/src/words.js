@@ -112,13 +112,20 @@ export function localeLabel(locale) {
     const names = new Intl.DisplayNames(["en"], { type: "language" });
     const language = names.of(lang) ?? lang;
     if (!region) return language;
+    const code = region.toUpperCase();
+    // Only languages with several common accents need the region: `de-DE` is just German.
+    if (!MULTI_ACCENT.has(lang.toLowerCase()) && DEFAULT_REGIONS[lang.toLowerCase()] === code) {
+      return language;
+    }
+    if (REGION_ADJECTIVES[code]) return `${language} (${REGION_ADJECTIVES[code]})`;
     const regions = new Intl.DisplayNames(["en"], { type: "region" });
-    const place = regions.of(region.toUpperCase()) ?? region;
-    return `${language} (${REGION_ADJECTIVES[region.toUpperCase()] ?? place})`;
+    return `${language} (${regions.of(code) ?? region})`;
   } catch {
     return tag;
   }
 }
+
+const MULTI_ACCENT = new Set(["en", "es", "pt", "fr", "zh", "ar"]);
 
 const REGION_ADJECTIVES = {
   US: "American",
@@ -130,10 +137,8 @@ const REGION_ADJECTIVES = {
   NZ: "New Zealand",
   ZA: "South African",
   MX: "Mexican",
-  ES: "Spain",
+  AR: "Argentine",
   BR: "Brazilian",
-  PT: "Portugal",
-  FR: "France",
 };
 
 // Region to show when a locale names only a language.
@@ -181,16 +186,30 @@ export function localeFlag(locale) {
   return String.fromCodePoint(...[...code].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
 }
 
-/** Keep both ends of a long ID visible: `db6b0ed5-d5d3-463d-ae85…07d3c2b4`. */
-export function middleTruncate(text, head = 23, tail = 8) {
-  const s = String(text ?? "");
-  return s.length > head + tail + 1 ? `${s.slice(0, head)}…${s.slice(-tail)}` : s;
-}
-
 /** `young_adult` → `Young Adult`. */
 export function titleCase(text) {
   return String(text ?? "")
     .replace(/[_-]+/g, " ")
     .trim()
     .replace(/\b\p{L}/gu, (c) => c.toUpperCase());
+}
+
+/**
+ * Locales the voice speaks, native first. Library voices list them in
+ * `accents`; `locales` is often empty, and `language` + `country` is the floor.
+ */
+export function voiceLocales(v) {
+  const entries = [
+    ...(Array.isArray(v?.accents) ? v.accents : []),
+    ...(Array.isArray(v?.locales) ? v.locales : []),
+  ];
+  const tags = entries
+    .map((e) => ({ tag: typeof e === "string" ? e : e?.locale, native: e?.is_native === true }))
+    .filter((e) => typeof e.tag === "string" && e.tag)
+    .sort((a, b) => Number(b.native) - Number(a.native))
+    .map((e) => e.tag);
+  if (!tags.length && typeof v?.language === "string" && v.language) {
+    tags.push(typeof v.country === "string" && v.country ? `${v.language}-${v.country}` : v.language);
+  }
+  return [...new Set(tags)];
 }

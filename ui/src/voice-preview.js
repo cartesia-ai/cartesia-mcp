@@ -6,9 +6,9 @@ import {
   alignTimings,
   localeFlag,
   localeLabel,
-  middleTruncate,
   titleCase,
   tokenize,
+  voiceLocales,
 } from "./words.js";
 
 const PLAY_PATH = "M8.5 6v12l9.5-6-9.5-6z";
@@ -380,15 +380,6 @@ function setMode(next) {
 
 // ---------- voice ----------
 
-function voiceLocales(v) {
-  const list = Array.isArray(v?.locales) ? v.locales : [];
-  const tags = list
-    .map((l) => (typeof l === "string" ? l : l?.locale))
-    .filter((l) => typeof l === "string" && l);
-  if (!tags.length && typeof v?.language === "string") tags.push(v.language);
-  return [...new Set(tags)];
-}
-
 function option(value, label, selected = false) {
   const opt = document.createElement("option");
   opt.value = value;
@@ -417,8 +408,11 @@ function renderAttributes(v) {
   if (voiceId) {
     const row = document.createElement("div");
     row.className = "id-row";
-    const id = span(middleTruncate(voiceId), "mono");
+    const id = document.createElement("span");
+    id.className = "mono";
     id.title = voiceId;
+    const tail = voiceId.length > 16 ? voiceId.slice(-8) : "";
+    id.append(span(tail ? voiceId.slice(0, -8) : voiceId, "id-head"), span(tail, "id-tail"));
     const copy = document.createElement("button");
     copy.type = "button";
     copy.className = "icon-btn";
@@ -494,9 +488,8 @@ function renderVoice(v) {
   els.subtitle.hidden = !sub.length;
 
   const locales = voiceLocales(v);
-  const native = Array.isArray(v.locales) ? v.locales.find((l) => l?.is_native)?.locale : null;
   els.localeSelect.replaceChildren(
-    ...locales.map((l) => option(l, `${localeFlag(l)} ${localeLabel(l)}`.trim(), l === (native || locales[0]))),
+    ...locales.map((l, i) => option(l, `${localeFlag(l)} ${localeLabel(l)}`.trim(), i === 0)),
   );
   els.localePill.hidden = locales.length === 0;
   els.localePill.classList.toggle("single", locales.length < 2);

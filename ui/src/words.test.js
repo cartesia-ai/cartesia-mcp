@@ -6,10 +6,10 @@ import {
   alignTimings,
   localeFlag,
   localeLabel,
-  middleTruncate,
   proportionalTimings,
   titleCase,
   tokenize,
+  voiceLocales,
 } from "./words.js";
 
 test("tokenize keeps whitespace between words", () => {
@@ -82,6 +82,10 @@ test("labels", () => {
   assert.equal(localeLabel("en-US"), "English (American)");
   assert.equal(localeLabel("en_GB"), "English (British)");
   assert.equal(localeLabel("de"), "German");
+  assert.equal(localeLabel("de-DE"), "German");
+  assert.equal(localeLabel("hi-IN"), "Hindi");
+  assert.equal(localeLabel("es-MX"), "Spanish (Mexican)");
+  assert.equal(localeLabel("fr-CA"), "French (Canadian)");
 });
 
 test("flags, ids and attribute text", () => {
@@ -89,11 +93,21 @@ test("flags, ids and attribute text", () => {
   assert.equal(localeFlag("en_GB"), "🇬🇧");
   assert.equal(localeFlag("ja"), "🇯🇵");
   assert.equal(localeFlag("xx"), "");
-  assert.equal(
-    middleTruncate("db6b0ed5-d5d3-463d-ae85-ca52f07d3c2b4"),
-    "db6b0ed5-d5d3-463d-ae85…07d3c2b4",
-  );
-  assert.equal(middleTruncate("short"), "short");
   assert.equal(titleCase("young_adult"), "Young Adult");
   assert.equal(titleCase("Customer Service"), "Customer Service");
+});
+
+test("voice locales come from accents, native first", () => {
+  const voice = {
+    language: "en",
+    country: "US",
+    locales: [],
+    accents: [
+      { accent: "mexican", locale: "es-MX", is_native: false },
+      { accent: "general-american", locale: "en-US", is_native: true },
+    ],
+  };
+  assert.deepEqual(voiceLocales(voice), ["en-US", "es-MX"]);
+  assert.deepEqual(voiceLocales({ language: "en", country: "GB", locales: [] }), ["en-GB"]);
+  assert.deepEqual(voiceLocales({ language: "fr" }), ["fr"]);
 });
