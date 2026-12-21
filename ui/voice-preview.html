@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cartesia Voice Preview</title>
+    <style>
+      /*
+        Cartesia Playground palette. Dark is the designed look. The light set
+        keys off data-theme (set from the host's theme) rather than
+        light-dark(): the minifier lowers light-dark() to an OS-preference media
+        query, which would ignore a host that asks for light.
+      */
+      :root {
+        color-scheme: dark;
+        --font:
+          ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica,
+          Arial, sans-serif;
+        --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+        --vp-card: #141413;
+        --vp-surface: #1a1a18;
+        --vp-border: #2a2a26;
+        --vp-text: #f5f5f4;
+        --vp-muted: #9a9a95;
+        --vp-word-active: #444440;
+        --vp-word-active-text: #ffffff;
+        --vp-word-hover: rgba(255, 255, 255, 0.07);
+        --vp-orange: #f97316;
+        --vp-orange-hover: #fb8a3c;
+        --vp-green: #22c55e;
+        --vp-green-hover: #34d46e;
+        --vp-danger: #fca5a5;
+        --vp-focus: rgba(249, 115, 22, 0.55);
+        font-family: var(--font-sans, var(--font));
+        font-size: 14px;
+      }
+      :root[data-theme="light"] {
+        color-scheme: light;
+        --vp-card: #ffffff;
+        --vp-surface: #f4f4f2;
+        --vp-border: #e4e4e0;
+        --vp-text: #1c1c1a;
+        --vp-muted: #6b6b66;
+        --vp-word-active: #2a2a26;
+        --vp-word-hover: rgba(0, 0, 0, 0.06);
+        --vp-danger: #b91c1c;
+        --vp-focus: rgba(249, 115, 22, 0.45);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        overflow-x: hidden;
+        background: var(--vp-card);
+        color: var(--vp-text);
+      }
+      button,
+      select,
+      textarea,
+      input {
+        font: inherit;
+        color: inherit;
+      }
+      :focus-visible {
+        outline: 2px solid var(--vp-focus);
+        outline-offset: 2px;
+      }
+      .mono {
+        font-family: var(--mono);
+        font-size: 12px;
+      }
+      .card {
+        container-type: inline-size;
+        padding: 16px;
+        display: grid;
+        gap: 14px;
+      }
+
+      /* Header */
+      .header {
+        display: grid;
+        grid-template-columns: 48px minmax(0, 1fr);
+        gap: 14px;
+        align-items: center;
+      }
+      .play {
+        position: relative;
+        width: 48px;
+        height: 48px;
+        border-radius: 999px;
+        border: none;
+        background: var(--vp-orange);
+        color: #fff;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        padding: 0;
+        box-shadow: 0 4px 14px rgba(249, 115, 22, 0.28);
+        transition:
+          background 120ms ease,
+          transform 120ms ease;
+      }
+      .play:hover:not(:disabled) {
+        background: var(--vp-orange-hover);
+      }
+      .play:active:not(:disabled) {
+        transform: scale(0.96);
+      }
+      .play:disabled {
+        cursor: default;
+        opacity: 0.55;
+        box-shadow: none;
+      }
+      .play svg {
+        width: 22px;
+        height: 22px;
+        fill: currentColor;
+      }
+      .play .ring {
+        position: absolute;
+        inset: -3px;
+        border-radius: 999px;
+        border: 2px solid transparent;
+        border-top-color: var(--vp-orange);
+        opacity: 0;
+      }
+      .play.is-loading svg {
+        opacity: 0.35;
+      }
+      .play.is-loading .ring {
+        opacity: 1;
+        animation: spin 0.8s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      .identity {
+        min-width: 0;
+        display: grid;
+        gap: 4px;
+      }
+      .name-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        min-width: 0;
+      }
+      .name {
+        font-size: 17px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        margin: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 100%;
+      }
+      .subtitle {
+        color: var(--vp-muted);
+        font-size: 13px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .meta-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 2px;
+      }
+      .select {
+        appearance: none;
+        background: var(--vp-surface)
+          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%239A9A95' stroke-width='1.5'/%3E%3C/svg%3E")
+          no-repeat right 9px center;
+        border: 1px solid var(--vp-border);
+        border-radius: 8px;
+        padding: 5px 26px 5px 9px;
+        font-size: 12.5px;
+        cursor: pointer;
+        max-width: 100%;
+      }
+      .select:hover {
+        border-color: var(--vp-muted);
+      }
+      .id-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: transparent;
+        border: 1px solid var(--vp-border);
+        border-radius: 8px;
+        padding: 4px 8px;
+        color: var(--vp-muted);
+        cursor: pointer;
+        max-width: 100%;
+        min-width: 0;
+      }
+      .id-chip:hover {
+        color: var(--vp-text);
+        border-color: var(--vp-muted);
+      }
+      .id-chip span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .id-chip svg {
+        flex: none;
+        width: 13px;
+        height: 13px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.6;
+      }
+
+      /* Transcript */
+      .stage {
+        background: var(--vp-surface);
+        border: 1px solid var(--vp-border);
+        border-radius: 12px;
+        padding: 14px 14px 10px;
+        display: grid;
+        gap: 10px;
+      }
+      .transcript {
+        font-size: 15.5px;
+        line-height: 1.75;
+        min-height: 3.5em;
+        word-break: break-word;
+        white-space: pre-wrap;
+      }
+      .transcript.placeholder {
+        color: var(--vp-muted);
+        font-size: 14px;
+      }
+      .word {
+        border-radius: 6px;
+        padding: 1px 3px;
+        margin: 0 -3px;
+        cursor: pointer;
+        transition:
+          background 90ms ease,
+          color 90ms ease;
+      }
+      .word:hover {
+        background: var(--vp-word-hover);
+      }
+      .word.spoken {
+        color: var(--vp-text);
+      }
+      .transcript.playing .word:not(.spoken):not(.active) {
+        color: var(--vp-muted);
+      }
+      .word.active {
+        background: var(--vp-word-active);
+        color: var(--vp-word-active-text);
+      }
+      .editor {
+        width: 100%;
+        min-height: 5.5em;
+        resize: vertical;
+        background: transparent;
+        border: none;
+        outline: none;
+        font-size: 15.5px;
+        line-height: 1.6;
+        padding: 0;
+      }
+      .editor::placeholder {
+        color: var(--vp-muted);
+      }
+      .stage-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .stage-info {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--vp-muted);
+        font-size: 12px;
+        min-width: 0;
+      }
+      .progress {
+        height: 3px;
+        border-radius: 999px;
+        background: var(--vp-border);
+        overflow: hidden;
+        cursor: pointer;
+      }
+      .progress > div {
+        height: 100%;
+        width: 0;
+        background: var(--vp-orange);
+      }
+      .badge {
+        border: 1px solid var(--vp-border);
+        border-radius: 999px;
+        padding: 1px 7px;
+        font-size: 11px;
+        color: var(--vp-muted);
+        white-space: nowrap;
+      }
+      .note {
+        font-size: 12.5px;
+        color: var(--vp-muted);
+      }
+      .note.error {
+        color: var(--vp-danger);
+      }
+
+      /* Buttons */
+      .btn-generate {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        background: var(--vp-green);
+        color: #06210f;
+        border: none;
+        border-radius: 8px;
+        padding: 7px 14px;
+        font-weight: 600;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      .btn-generate:hover:not(:disabled) {
+        background: var(--vp-green-hover);
+      }
+      .btn-generate:disabled {
+        opacity: 0.55;
+        cursor: default;
+      }
+      .btn-generate .spinner {
+        width: 12px;
+        height: 12px;
+        border-radius: 999px;
+        border: 2px solid rgba(6, 33, 15, 0.3);
+        border-top-color: #06210f;
+        animation: spin 0.8s linear infinite;
+      }
+
+      /* Playground controls */
+      .drawer {
+        border: 1px solid var(--vp-border);
+        border-radius: 12px;
+        overflow: hidden;
+      }
+      .drawer-toggle {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        background: transparent;
+        border: none;
+        padding: 10px 14px;
+        cursor: pointer;
+        font-size: 13px;
+        font-weight: 500;
+      }
+      .drawer-toggle:hover {
+        background: var(--vp-surface);
+      }
+      .drawer-toggle .summary {
+        color: var(--vp-muted);
+        font-weight: 400;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        min-width: 0;
+        flex: 1;
+        text-align: right;
+      }
+      .chev {
+        flex: none;
+        width: 10px;
+        height: 10px;
+        stroke: var(--vp-muted);
+        fill: none;
+        stroke-width: 1.6;
+        transition: transform 150ms ease;
+      }
+      .drawer.open .chev {
+        transform: rotate(180deg);
+      }
+      .controls {
+        border-top: 1px solid var(--vp-border);
+        padding: 12px 14px 14px;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px 16px;
+      }
+      .field {
+        display: grid;
+        gap: 5px;
+        min-width: 0;
+      }
+      .field label,
+      .field .label {
+        font-size: 12px;
+        color: var(--vp-muted);
+        display: flex;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      .field .value {
+        color: var(--vp-text);
+      }
+      .field .select {
+        width: 100%;
+      }
+      .field.wide {
+        grid-column: 1 / -1;
+      }
+      input[type="range"] {
+        width: 100%;
+        accent-color: var(--vp-orange);
+        margin: 4px 0 0;
+      }
+      .controls-foot {
+        grid-column: 1 / -1;
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        align-items: center;
+      }
+      .link-btn {
+        background: none;
+        border: none;
+        color: var(--vp-muted);
+        cursor: pointer;
+        font-size: 12px;
+        padding: 4px 6px;
+      }
+      .link-btn:hover {
+        color: var(--vp-text);
+      }
+
+      /* Metadata */
+      .metadata {
+        border-top: 1px solid var(--vp-border);
+        padding-top: 12px;
+        display: grid;
+        grid-template-columns: max-content minmax(0, 1fr);
+        gap: 8px 16px;
+        font-size: 13px;
+      }
+      .metadata dt {
+        color: var(--vp-muted);
+      }
+      .metadata dd {
+        margin: 0;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .pill {
+        background: var(--vp-surface);
+        border: 1px solid var(--vp-border);
+        border-radius: 999px;
+        padding: 1px 9px;
+        font-size: 12px;
+      }
+      .count {
+        background: none;
+        border: 1px solid var(--vp-border);
+        border-radius: 999px;
+        padding: 1px 9px;
+        font-size: 12px;
+        color: var(--vp-text);
+        cursor: pointer;
+      }
+      .count:hover {
+        border-color: var(--vp-muted);
+      }
+      .description {
+        color: var(--vp-text);
+        line-height: 1.5;
+      }
+
+      /* Toast */
+      .toast {
+        position: fixed;
+        left: 50%;
+        bottom: 14px;
+        transform: translate(-50%, 8px);
+        background: var(--vp-text);
+        color: var(--vp-card);
+        border-radius: 8px;
+        padding: 6px 12px;
+        font-size: 12.5px;
+        white-space: nowrap;
+        opacity: 0;
+        pointer-events: none;
+        transition:
+          opacity 150ms ease,
+          transform 150ms ease;
+      }
+      .toast.show {
+        opacity: 1;
+        transform: translate(-50%, 0);
+      }
+
+      .skeleton {
+        color: transparent !important;
+        background: var(--vp-surface);
+        border-radius: 6px;
+      }
+
+      /* Narrow chat sidebars: center the play button above the identity. */
+      @container (max-width: 380px) {
+        .header {
+          grid-template-columns: 1fr;
+          justify-items: center;
+          text-align: center;
+        }
+        .identity {
+          justify-items: center;
+          width: 100%;
+        }
+        .name-row,
+        .meta-row {
+          justify-content: center;
+        }
+        .controls {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .metadata {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 2px 0;
+        }
+        .metadata dd {
+          margin-bottom: 8px;
+        }
+      }
+      @container (min-width: 640px) {
+        .card {
+          padding: 20px;
+        }
+        .controls {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          animation-duration: 0s !important;
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card" id="card" aria-busy="true">
+      <section class="header">
+        <button class="play" id="playBtn" type="button" aria-label="Play preview" disabled>
+          <span class="ring" aria-hidden="true"></span>
+          <svg id="playGlyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5z" /></svg>
+        </button>
+        <div class="identity">
+          <div class="name-row">
+            <h1 class="name skeleton" id="voiceName">Loading voice</h1>
+          </div>
+          <div class="subtitle" id="subtitle"></div>
+          <div class="meta-row">
+            <select class="select" id="localeSelect" aria-label="Language and accent" hidden></select>
+            <button class="id-chip mono" id="copyId" type="button" title="Copy voice ID" hidden>
+              <span id="voiceId"></span>
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <rect x="5" y="5" width="8.5" height="8.5" rx="1.6" />
+                <path d="M10.5 3.2V3a1.5 1.5 0 0 0-1.5-1.5H3A1.5 1.5 0 0 0 1.5 3v6A1.5 1.5 0 0 0 3 10.5h.2" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="stage" aria-label="Transcript">
+        <div class="transcript placeholder" id="transcript" aria-live="off">Press play to hear this voice.</div>
+        <textarea
+          class="editor"
+          id="editor"
+          maxlength="500"
+          placeholder="Type a line for this voice to say…"
+          aria-label="Custom text"
+          hidden
+        ></textarea>
+        <div class="progress" id="progress" role="slider" aria-label="Seek" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0" hidden>
+          <div id="progressFill"></div>
+        </div>
+        <div class="stage-bar">
+          <div class="stage-info">
+            <select class="select" id="modeSelect" aria-label="Preview mode">
+              <option value="default">Default preview</option>
+              <option value="custom">Custom text…</option>
+            </select>
+            <span class="badge mono" id="timingBadge" hidden></span>
+            <span class="mono" id="timeLabel"></span>
+          </div>
+          <button class="btn-generate" id="generateInline" type="button" hidden>
+            <span class="spinner" hidden></span><span class="label">Generate</span>
+          </button>
+        </div>
+        <div class="note" id="note" hidden></div>
+      </section>
+
+      <section class="drawer" id="drawer">
+        <button class="drawer-toggle" id="drawerToggle" type="button" aria-expanded="false" aria-controls="controls">
+          <span>Playground Controls</span>
+          <span class="summary mono" id="controlsSummary"></span>
+          <svg class="chev" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" /></svg>
+        </button>
+        <div class="controls" id="controls" hidden>
+          <div class="field">
+            <label for="modelSelect">Model</label>
+            <select class="select mono" id="modelSelect"></select>
+          </div>
+          <div class="field">
+            <label for="sampleRateSelect">Sample rate</label>
+            <select class="select mono" id="sampleRateSelect"></select>
+          </div>
+          <div class="field">
+            <label for="normalizationSelect">Normalization</label>
+            <select class="select mono" id="normalizationSelect">
+              <option value="auto">auto</option>
+              <option value="off">off</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="speedInput">Speed <span class="value mono" id="speedValue">1.0x</span></label>
+            <input type="range" id="speedInput" min="0.6" max="1.5" step="0.05" value="1" />
+          </div>
+          <div class="field">
+            <label for="volumeInput">Volume <span class="value mono" id="volumeValue">1.0x</span></label>
+            <input type="range" id="volumeInput" min="0.5" max="2" step="0.05" value="1" />
+          </div>
+          <div class="field">
+            <label for="emotionSelect">Emotion</label>
+            <select class="select" id="emotionSelect"></select>
+          </div>
+          <div class="field wide">
+            <label for="dictSelect">Pronunciation dictionary</label>
+            <select class="select" id="dictSelect">
+              <option value="">None</option>
+            </select>
+          </div>
+          <div class="controls-foot">
+            <button class="link-btn" id="resetControls" type="button">Reset</button>
+            <button class="btn-generate" id="generateBtn" type="button">
+              <span class="spinner" hidden></span><span class="label">Generate</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <dl class="metadata" id="metadata" hidden></dl>
+    </main>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="./src/voice-preview.js"></script>
+  </body>
+</html>

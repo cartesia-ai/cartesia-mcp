@@ -82,12 +82,13 @@ jobs:
           grep -q -- '--color-background-primary' "$html"
           grep -q -- '--color-text-primary' "$html"
           grep -q 'prefers-color-scheme: dark' "$html"
+          grep -qF ':root[data-theme=light]{' ../cartesia_mcp/static/voice-preview.html
 
       # The built HTML is what ships in the wheel, so it must match the source.
       - name: Check committed bundle is up to date
         run: |
-          git diff --exit-code -- ../cartesia_mcp/static/tts-player.html || {
-            echo "::error::Run 'npm run build' in ui/ and commit cartesia_mcp/static/tts-player.html"
+          git diff --exit-code -- ../cartesia_mcp/static/ || {
+            echo "::error::Run 'npm run build' in ui/ and commit the HTML in cartesia_mcp/static/"
             exit 1
           }
 

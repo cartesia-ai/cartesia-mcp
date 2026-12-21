@@ -84,7 +84,8 @@ Keep this table in sync with `@mcp.tool` registrations in `cartesia_mcp/server.p
 | `text_to_speech` | Convert text to audio; optional `output_path` (local server), speed, volume, emotion, and pronunciation dict. Default `save=true` returns `file_id` and a 24h `download_url`. |
 | `speech_to_text` | Transcribe audio from `file_id` or a server `file_path` (`mode=batch` default, or `mode=stream`) |
 | `list_voices` | List available voices (filter by language, search, gender, etc.) |
-| `get_voice` | Fetch metadata for a voice by ID |
+| `get_voice` | Fetch metadata for a voice by ID. MCP Apps clients also show an inline preview card: play the voice, try your own text, and tune generation settings. |
+| `preview_voice` | Called by the `get_voice` preview card (hidden from the model in MCP Apps clients): returns a voice's stored preview, or synthesizes custom text, as base64 audio with word timestamps |
 | `clone_voice` | Clone a voice from `file_id` or a server `file_path` |
 | `update_voice` | Update a cloned voice's name or description |
 | `delete_voice` | Delete a cloned voice |
@@ -318,7 +319,7 @@ MCP_OAUTH_EXTRA_HTTPS_REDIRECTS=partner.example|/mcp/oauth/callback
 
 ### Claude directory path (`/mcp-claude`)
 
-The hosted server also answers on `/mcp-claude`, the URL listed in the Claude Connectors Directory. The directory bars AI audio generation, so requests on that path only see the tools named in [`cartesia_mcp/claude_tools.py`](cartesia_mcp/claude_tools.py): the Managed Agents tools plus `list_voices`, `get_voice` and `send_feedback`. The other tools, every prompt and every resource are hidden there, the TTS player's Apps extension isn't advertised, and calling a hidden tool returns `Unknown tool`. Its instructions point users to the [MCP docs](https://docs.cartesia.ai/tools/ai/mcp) for Cartesia's other APIs.
+The hosted server also answers on `/mcp-claude`, the URL listed in the Claude Connectors Directory. The directory bars AI audio generation, so requests on that path only see the tools named in [`cartesia_mcp/claude_tools.py`](cartesia_mcp/claude_tools.py): the Managed Agents tools plus `list_voices`, `get_voice` and `send_feedback`. The other tools, every prompt and every resource are hidden there, the Apps extension (TTS player and voice preview) isn't advertised and tools carry no UI binding, and calling a hidden tool returns `Unknown tool`. Its instructions point users to the [MCP docs](https://docs.cartesia.ai/tools/ai/mcp) for Cartesia's other APIs.
 
 Both paths run on one deployment and share sign-in and sessions. `/mcp-claude` has its own OAuth resource metadata at `/.well-known/oauth-protected-resource/mcp-claude`. Every new tool is served on `/mcp`. To also serve it on `/mcp-claude`, add its name to `claude_tools.py`. Never add a tool that generates or clones speech.
 

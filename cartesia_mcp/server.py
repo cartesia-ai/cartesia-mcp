@@ -92,6 +92,17 @@ from cartesia_mcp.utils import (
     tenant_output_dirname,
     voice_list_page_to_result,
 )
+from cartesia_mcp.voice_preview import (
+    DEFAULT_PREVIEW_SAMPLE_RATE,
+    MAX_PREVIEW_TRANSCRIPT_CHARS,
+    PreviewWord,
+    audio_payload,
+    get_voice_ui_meta,
+    pcm16_to_wav,
+    preview_voice_ui_meta,
+    sniff_audio_mime,
+    words_from_timestamps,
+)
 
 logger = logging.getLogger("cartesia_mcp.mcp")
 
@@ -609,8 +620,10 @@ def delete_voice(
 
 @mcp.tool(
     annotations=_read_only_tool("Get voice"),
+    meta=get_voice_ui_meta(),
     description="""
-        Get a voice by ID.
+        Get a voice by ID. In GUI hosts that support MCP Apps, an inline card plays
+        the voice's preview and lets the user try their own text with it.
         """)
 def get_voice(
     voice_id: typing.Annotated[
@@ -622,6 +635,149 @@ def get_voice(
         id=voice_id
     )
     return coerce_null_voice_locales(voice)
+
+
+PreviewSampleRate = typing.Literal[8000, 16000, 22050, 24000, 44100, 48000]
+
+
+def _cached_voice_preview(voice_id: str) -> dict[str, typing.Any]:
+    voice = _api_client().voices.get(id=voice_id, expand=["preview_file_url"])
+    url = voice.preview_file_url
+    if not url:
+        raise ToolError(
+            "This voice has no stored preview. Pass `transcript` to generate one."
+        )
+    # The preview URL needs the same API key as the rest of the API.
+    response = _api_client().get(url, cast_to=httpx.Response)
+    audio = response.content
+    result: dict[str, typing.Any] = {
+        "source": "preview",
+        **audio_payload(audio, sniff_audio_mime(audio, response.headers.get("content-type"))),
+        "words": [],
+    }
+    # Stored previews carry no transcript; Ink recovers the words and their timing.
+    try:
+        stt_kwargs: dict[str, typing.Any] = {
+            "file": ("preview", audio, result["mime_type"]),
+            "model": DEFAULT_STT_BATCH_MODEL,
+            "timestamp_granularities": ["word"],
+        }
+        if voice.language:
+            stt_kwargs["language"] = voice.language
+        transcribed = mcp_app.client.stt.transcribe(**stt_kwargs)
+    except Exception:  # noqa: BLE001 -- the audio still plays without a transcript
+        logger.info("voice preview transcription failed", exc_info=True)
+        return result
+    result["transcript"] = transcribed.text.strip()
+    result["words"] = [
+        PreviewWord(word=w.word.strip(), start=float(w.start), end=float(w.end))
+        for w in transcribed.words or []
+        if w.word.strip() and float(w.end) >= float(w.start)
+    ]
+    return result
+
+
+@mcp.tool(
+    annotations=_additive_tool("Preview voice"),
+    meta=preview_voice_ui_meta(),
+    description="""
+        Used by the `get_voice` preview UI, not for general speech generation (use
+        `text_to_speech`). Without `transcript`, returns the voice's stored preview
+        clip with its words transcribed. With `transcript`, synthesizes it as WAV with
+        word-level timestamps. Audio comes back as base64 so the UI needs no link.
+        """)
+def preview_voice(
+    voice_id: typing.Annotated[
+        str,
+        Field(min_length=1, description="The ID of the voice to preview."),
+    ],
+    transcript: typing.Annotated[
+        typing.Optional[str],
+        Field(
+            min_length=1,
+            max_length=MAX_PREVIEW_TRANSCRIPT_CHARS,
+            description="Text to synthesize. Omit to get the voice's stored preview clip.",
+        ),
+    ] = None,
+    model_id: typing.Annotated[
+        typing.Optional[str],
+        Field(description="TTS model id from `list_models`. Defaults to `sonic-latest`."),
+    ] = DEFAULT_MODEL_ID,
+    locale: typing.Annotated[
+        typing.Optional[str],
+        Field(description="Language or locale of the transcript, such as `en` or `en-GB`."),
+    ] = None,
+    sample_rate: typing.Annotated[
+        PreviewSampleRate,
+        Field(description="Output sample rate in Hz."),
+    ] = DEFAULT_PREVIEW_SAMPLE_RATE,
+    normalization: typing.Annotated[
+        typing.Optional[str],
+        Field(description="Text normalization: `auto`, `off`, or a locale code that pins the normalizer."),
+    ] = None,
+    speed: typing.Annotated[
+        typing.Optional[float],
+        Field(ge=0.6, le=1.5, description="Speech speed multiplier (0.6–1.5)."),
+    ] = None,
+    volume: typing.Annotated[
+        typing.Optional[float],
+        Field(ge=0.5, le=2.0, description="Volume multiplier (0.5–2.0)."),
+    ] = None,
+    emotion: typing.Annotated[
+        typing.Optional[str],
+        Field(description="Emotional guidance, such as `neutral` or `excited`."),
+    ] = None,
+    pronunciation_dict_id: typing.Annotated[
+        typing.Optional[str],
+        Field(description="Pronunciation dictionary ID to apply."),
+    ] = None,
+) -> dict[str, typing.Any]:
+    if transcript is None:
+        return _cached_voice_preview(voice_id)
+
+    sse_kwargs: dict[str, typing.Any] = {
+        "model_id": model_id or DEFAULT_MODEL_ID,
+        "transcript": transcript,
+        "voice": voice_id,
+        "output_format": {
+            "container": "raw",
+            "encoding": "pcm_s16le",
+            "sample_rate": sample_rate,
+        },
+        "add_timestamps": True,
+    }
+    if locale:
+        sse_kwargs["locale"] = locale
+    if normalization:
+        sse_kwargs["normalization"] = normalization
+    if pronunciation_dict_id:
+        sse_kwargs["pronunciation_dict_id"] = pronunciation_dict_id
+    generation_config = _build_generation_config(speed=speed, volume=volume, emotion=emotion)
+    if generation_config is not None:
+        sse_kwargs["generation_config"] = generation_config
+
+    pcm = bytearray()
+    words: list[PreviewWord] = []
+    for event in _api_client().tts.generate_sse(**sse_kwargs):
+        if event.type == "chunk":
+            pcm.extend(event.audio or b"")
+        elif event.type == "timestamps":
+            stamps = event.word_timestamps
+            words.extend(words_from_timestamps(stamps.words, stamps.start, stamps.end))
+        elif event.type == "error":
+            raise ToolError(event.message or event.title or "Speech generation failed")
+        elif event.type == "done":
+            break
+    if not pcm:
+        raise ToolError("Speech generation returned no audio")
+    return {
+        "source": "generated",
+        **audio_payload(pcm16_to_wav(bytes(pcm), sample_rate), "audio/wav"),
+        "transcript": transcript,
+        "words": words,
+        "sample_rate": sample_rate,
+        "model_id": sse_kwargs["model_id"],
+    }
 
 
 @mcp.tool(

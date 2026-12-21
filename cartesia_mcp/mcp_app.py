@@ -33,6 +33,7 @@ from cartesia_mcp.tts_player import create_tts_player_apps
 from cartesia_mcp.utils import (
     default_output_directory,
 )
+from cartesia_mcp.voice_preview import add_voice_preview_resource
 
 load_dotenv()
 
@@ -54,6 +55,12 @@ if _is_hosted:
 elif CARTESIA_API_KEY:
     configure_stdio_credentials(CARTESIA_API_KEY, CARTESIA_ADMIN_API_KEY)
 
+def _create_apps():
+    apps = create_tts_player_apps()
+    add_voice_preview_resource(apps)
+    return apps
+
+
 mcp = CartesiaMCP(
     SERVER_NAME,
     description=SERVER_DESCRIPTION,
@@ -61,7 +68,7 @@ mcp = CartesiaMCP(
     website_url=WEBSITE_URL,
     icons=server_icons(origin=server_public_url() if _is_hosted else None),
     version=__version__,
-    extensions=[create_tts_player_apps()],
+    extensions=[_create_apps()],
     middleware=[claude_path_middleware],
     **(hosted_server_kwargs() if _is_hosted else {}),
 )
