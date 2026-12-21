@@ -59,6 +59,8 @@ _HTTPS_REDIRECT_EXACT = frozenset(
         ("api.viktor.com", "/api/mcp/callback"),
         # Truto hosted MCP connections (https://truto.one).
         ("api.truto.one", "/connect/cartesiamcp/callback"),
+        # Lightsage Agent Experience evals (https://lightsage.com).
+        ("app.lightsage.com", "/integrations/callback/mcp"),
         # Antigravity: local app, then Remote Agents.
         ("antigravity.google", "/oauth-callback"),
         ("antigravity.google.com", "/oauth/callback"),
