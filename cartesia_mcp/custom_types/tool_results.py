@@ -30,6 +30,8 @@ class GeneratedAudioResult(typing.TypedDict, total=False):
     output_format: dict[str, typing.Any] | None
     cartesia_version: str | None
     words: list[dict[str, typing.Any]] | None
+    audio_base64: str | None
+    mime_type: str | None
 
 
 class DownloadedFileResult(typing.TypedDict):

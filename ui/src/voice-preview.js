@@ -259,16 +259,20 @@ async function playFrom(time) {
 
 // ---------- generating audio ----------
 
-/** The same request the model would make; only the card asks for word timestamps. */
+/** The same request the model would make, plus word timestamps and no saved file. */
 const OUTPUT_FORMAT = { container: "wav", encoding: "pcm_s16le", sample_rate: 44100 };
 
 function clipFrom(payload, transcript) {
-  const url = payload?.download_url;
-  if (typeof url !== "string" || !url.startsWith("https://")) {
-    throw new Error("The clip was generated but has no playable link.");
+  // Inline audio skips the ~3s upload; a download link still works if a server sends one.
+  let src = null;
+  if (typeof payload?.audio_base64 === "string" && payload.audio_base64) {
+    src = `data:${payload.mime_type || "audio/wav"};base64,${payload.audio_base64}`;
+  } else if (typeof payload?.download_url === "string" && payload.download_url.startsWith("https://")) {
+    src = payload.download_url;
   }
+  if (!src) throw new Error("The clip was generated but came back without audio.");
   return {
-    src: url,
+    src,
     transcript,
     stamps: Array.isArray(payload.words) ? payload.words : [],
     language: typeof payload.language === "string" ? payload.language : undefined,
@@ -314,13 +318,15 @@ async function requestClip(transcript, language) {
     language,
     output_format: OUTPUT_FORMAT,
     word_timestamps: true,
+    // The card only needs to play the clip, so skip saving it: no upload, no file.
+    save: false,
   });
   return { ...clipFrom(payload, transcript), language };
 }
 
 /**
- * The default line, requested as soon as the card knows the voice. Saving the
- * clip takes a few seconds, so starting early lets the first Play start at once.
+ * The default line, requested as soon as the card knows the voice, so the first
+ * Play starts at once instead of waiting about a second for generation.
  * @type {{ key: string, promise: Promise<Clip> } | null}
  */
 let prefetch = null;

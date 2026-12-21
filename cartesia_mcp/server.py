@@ -3,6 +3,7 @@ Cartesia MCP Server
 """
 
 import argparse
+import base64
 import json
 import logging
 import os
@@ -464,7 +465,7 @@ def text_to_speech(
     ] = None,
     word_timestamps: typing.Annotated[
         bool,
-        Field(description="When true, also return `words`: each word's `start` and `end` in seconds. Needs `output_format` container `wav` or `raw` with encoding `pcm_s16le`."),
+        Field(description="When true, also return `words`: each word's `start` and `end` in seconds. Needs `output_format` container `wav` or `raw` with encoding `pcm_s16le`. With `save=false` in an MCP Apps client, the audio comes back inline as `audio_base64` instead of a file; that is for the inline voice card, so don't use it to hand audio to the user."),
     ] = False,
     output_path: typing.Annotated[
         typing.Optional[str],
@@ -504,9 +505,14 @@ def text_to_speech(
         tts_kwargs["save"] = save
         result = _api_client().tts.generate(**tts_kwargs)
         audio_bytes = result.read()
+    # An MCP Apps view (the get_voice card) asking for timestamps without saving
+    # gets the audio inline: no upload (~3s) and no file left on disk.
+    inline_audio = (
+        word_timestamps and not save and ctx is not None and client_supports_apps(ctx)
+    )
     # Hosted + cloud save: skip the local copy. Clients use file_id / download_url;
     # writing every generation under OUTPUT_DIRECTORY filled Render ephemeral disk.
-    write_local = dest is not None or not save or not _is_hosted
+    write_local = dest is not None or (not inline_audio and (not save or not _is_hosted))
     file_path = (
         _write_audio_output(
             audio_bytes,
@@ -543,7 +549,11 @@ def text_to_speech(
         return base
 
     if not save:
-        return with_player_fields(GeneratedAudioResult(file_path=file_path))
+        unsaved = GeneratedAudioResult(file_path=file_path)
+        if inline_audio:
+            unsaved["audio_base64"] = base64.b64encode(audio_bytes).decode("ascii")
+            unsaved["mime_type"] = "audio/wav" if output_format["container"] == "wav" else "audio/L16"
+        return with_player_fields(unsaved)
 
     if result is None:
         # SSE can't save, so store the audio the way `/tts/bytes` would.

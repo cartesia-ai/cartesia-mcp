@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import io
 import re
 import wave
@@ -11,12 +12,14 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from mcp.client import Client
+from mcp.client.extension import advertise
 
 import cartesia_mcp.server as server
 from cartesia_mcp.tts_timestamps import pcm16_to_wav, words_from_timestamps
 from cartesia_mcp.voice_preview import VOICE_PREVIEW_URI, load_voice_preview_html
 
 WAV_S16 = {"container": "wav", "encoding": "pcm_s16le", "sample_rate": 24000}
+APPS_EXTENSION = advertise("io.modelcontextprotocol/ui", {"mimeTypes": ["text/html;profile=mcp-app"]})
 
 
 def test_voice_preview_html_is_self_contained() -> None:
@@ -74,9 +77,10 @@ def _sse_events() -> list[SimpleNamespace]:
     ]
 
 
-def _tts(args: dict) -> tuple[bool, dict, str]:
+def _tts(args: dict, *, apps: bool = False) -> tuple[bool, dict, str]:
     async def run():
-        async with Client(server.mcp) as client:  # type: ignore[arg-type]
+        extensions = [APPS_EXTENSION] if apps else None
+        async with Client(server.mcp, extensions=extensions) as client:  # type: ignore[arg-type]
             return await client.call_tool("text_to_speech", args)
 
     result = asyncio.run(run())
@@ -202,3 +206,53 @@ def test_default_path_is_unchanged(mock_client: MagicMock, tmp_path: Path) -> No
     assert not is_error, text
     mock_client.tts.generate_sse.assert_not_called()
     assert result.get("words") is None
+
+
+@patch("cartesia_mcp.server._write_audio_output")
+@patch("cartesia_mcp.mcp_app.client")
+def test_card_request_returns_inline_audio_without_saving(mock_client: MagicMock, write: MagicMock) -> None:
+    """The get_voice card asks for timestamps with save=false: audio inline, nothing stored."""
+    mock_client.tts.generate_sse.return_value = iter(_sse_events())
+
+    is_error, result, text = _tts(
+        {
+            "transcript": "Hello there",
+            "voice_id": "voice_abc",
+            "output_format": WAV_S16,
+            "word_timestamps": True,
+            "save": False,
+        },
+        apps=True,
+    )
+
+    assert not is_error, text
+    mock_client.post.assert_not_called()  # no upload
+    write.assert_not_called()  # no file on disk
+    assert result["mime_type"] == "audio/wav"
+    with wave.open(io.BytesIO(base64.b64decode(result["audio_base64"]))) as clip:
+        assert clip.getframerate() == 24000
+        assert clip.getnframes() == 16
+    assert [w["word"] for w in result["words"]] == ["Hello", "there"]
+    assert result.get("file_id") is None
+    assert result.get("file_path") is None
+
+
+@patch("cartesia_mcp.mcp_app.client")
+def test_inline_audio_needs_word_timestamps(mock_client: MagicMock, tmp_path: Path) -> None:
+    """A plain save=false call from an Apps client keeps its usual shape: no base64."""
+    mock_client.tts.generate.return_value = MagicMock(read=lambda: b"audio", headers={})
+
+    is_error, result, text = _tts(
+        {
+            "transcript": "Hello",
+            "voice_id": "voice_abc",
+            "output_format": WAV_S16,
+            "save": False,
+            "output_path": str(tmp_path / "clip.wav"),
+        },
+        apps=True,
+    )
+
+    assert not is_error, text
+    assert result.get("audio_base64") is None
+    assert result["file_path"]
