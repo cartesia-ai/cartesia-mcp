@@ -4,55 +4,38 @@ import { applyThemeFromHostContext } from "./theme.js";
 import {
   activeWordIndex,
   alignTimings,
+  localeFlag,
   localeLabel,
-  modelLabel,
-  sampleRateLabel,
+  middleTruncate,
+  titleCase,
   tokenize,
 } from "./words.js";
 
-const PLAY_PATH = "M8 5.5v13l11-6.5-11-6.5z";
-const PAUSE_PATH = "M7 5.5h3.4v13H7v-13zm6.6 0H17v13h-3.4v-13z";
-const DEFAULT_MODEL = "sonic-latest";
-const DEFAULT_SAMPLE_RATE = 44100;
-const SAMPLE_RATES = [8000, 16000, 22050, 24000, 44100, 48000];
-const EMOTIONS = ["", "neutral", "content", "excited", "sad", "angry", "scared"];
+const PLAY_PATH = "M8.5 6v12l9.5-6-9.5-6z";
+const PAUSE_PATH = "M7.5 5.5h3v13h-3zm6 0h3v13h-3z";
+const PLAYGROUND_VOICE_URL = "https://play.cartesia.ai/voices/";
 const GENDERS = { masculine: "Male", feminine: "Female", gender_neutral: "Neutral" };
+const COPY_ICON =
+  '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.6"/><path d="M10.5 3.2V3a1.5 1.5 0 0 0-1.5-1.5H3A1.5 1.5 0 0 0 1.5 3v6A1.5 1.5 0 0 0 3 10.5h.2"/></svg>';
 
 const byId = (id) => document.getElementById(id);
 const els = {
   card: byId("card"),
+  shareBtn: byId("shareBtn"),
   playBtn: byId("playBtn"),
   playGlyph: byId("playGlyph"),
   voiceName: byId("voiceName"),
   subtitle: byId("subtitle"),
+  localePill: byId("localePill"),
+  localeFlag: byId("localeFlag"),
+  localeName: byId("localeName"),
   localeSelect: byId("localeSelect"),
-  copyId: byId("copyId"),
-  voiceId: byId("voiceId"),
   transcript: byId("transcript"),
   editor: byId("editor"),
-  progress: byId("progress"),
-  progressFill: byId("progressFill"),
   modeSelect: byId("modeSelect"),
-  timingBadge: byId("timingBadge"),
-  timeLabel: byId("timeLabel"),
-  generateInline: byId("generateInline"),
-  note: byId("note"),
-  drawer: byId("drawer"),
-  drawerToggle: byId("drawerToggle"),
-  controls: byId("controls"),
-  controlsSummary: byId("controlsSummary"),
-  modelSelect: byId("modelSelect"),
-  sampleRateSelect: byId("sampleRateSelect"),
-  normalizationSelect: byId("normalizationSelect"),
-  speedInput: byId("speedInput"),
-  speedValue: byId("speedValue"),
-  volumeInput: byId("volumeInput"),
-  volumeValue: byId("volumeValue"),
-  emotionSelect: byId("emotionSelect"),
-  dictSelect: byId("dictSelect"),
-  resetControls: byId("resetControls"),
   generateBtn: byId("generateBtn"),
-  metadata: byId("metadata"),
+  note: byId("note"),
+  attributes: byId("attributes"),
   toast: byId("toast"),
 };
 
@@ -63,31 +46,24 @@ let voiceId = "";
 let mode = "default";
 let editing = false;
 let busy = false;
-let catalogsLoaded = false;
 
 /**
  * A playable clip and its word timing.
- * @typedef {{ src: string, transcript: string, stamps: {word:string,start:number,end:number}[], source: string }} Clip
+ * @typedef {{ src: string, transcript: string, stamps: {word:string,start:number,end:number}[] }} Clip
  */
 /** @type {{ default: Clip | null, custom: Clip | null }} */
 const clips = { default: null, custom: null };
 /** @type {Clip | null} */
 let loaded = null;
-/** @type {{ el: HTMLElement, start: number, end: number }[]} */
+/** @type {{ el: HTMLElement, start: number }[]} */
 let wordEls = [];
 let activeIndex = -1;
-let exactTiming = false;
 let raf = 0;
 
 const audio = new Audio();
 audio.preload = "auto";
 
-// ---------- small helpers ----------
-
-function formatTime(sec) {
-  if (!Number.isFinite(sec) || sec < 0) return "0:00";
-  return `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
-}
+// ---------- helpers ----------
 
 function setNote(text, isError = false) {
   els.note.textContent = text ?? "";
@@ -145,51 +121,50 @@ async function callTool(name, args) {
   return structured(result);
 }
 
-// ---------- playback state ----------
+// ---------- playback ----------
 
 function setPlayState({ playing = false, loading = false } = {}) {
   els.playGlyph.querySelector("path").setAttribute("d", playing ? PAUSE_PATH : PLAY_PATH);
+  els.playBtn.classList.toggle("is-playing", playing);
   els.playBtn.classList.toggle("is-loading", loading);
   els.playBtn.setAttribute("aria-label", loading ? "Loading" : playing ? "Pause" : "Play preview");
 }
 
-function setBusy(next, button) {
+function setBusy(next) {
   busy = next;
-  for (const btn of [els.generateBtn, els.generateInline]) {
-    const active = next && btn === button;
-    btn.disabled = next;
-    btn.querySelector(".spinner").hidden = !active;
-    btn.querySelector(".label").textContent = active ? "Generating…" : btn === els.generateInline && !editing && mode === "custom" ? "Edit" : "Generate";
-  }
+  els.generateBtn.disabled = next;
+  els.generateBtn.querySelector(".spinner").hidden = !next;
   els.card.setAttribute("aria-busy", String(next));
+  syncModeUi();
 }
 
 function clipDuration() {
   return Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
 }
 
-function paintProgress() {
-  const duration = clipDuration();
-  const t = audio.currentTime || 0;
-  els.progressFill.style.width = duration ? `${(t / duration) * 100}%` : "0";
-  els.progress.setAttribute("aria-valuenow", String(duration ? Math.round((t / duration) * 100) : 0));
-  els.timeLabel.textContent = duration ? `${formatTime(t)} / ${formatTime(duration)}` : "";
+/** Keep the spoken word in view inside the four-line transcript box. */
+function followWord(el) {
+  const box = els.transcript;
+  if (box.scrollHeight <= box.clientHeight) return;
+  const top = el.offsetTop - box.clientHeight / 3;
+  if (Math.abs(box.scrollTop - top) > el.offsetHeight / 2) {
+    box.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+  }
 }
 
 function highlight(time) {
-  const timings = wordEls;
-  const next = timings.length ? activeWordIndex(timings, time) : -1;
+  const next = wordEls.length ? activeWordIndex(wordEls, time) : -1;
   if (next === activeIndex) return;
-  for (let i = 0; i < timings.length; i++) {
-    timings[i].el.classList.toggle("active", i === next);
-    timings[i].el.classList.toggle("spoken", i < next);
+  for (let i = 0; i < wordEls.length; i++) {
+    wordEls[i].el.classList.toggle("active", i === next);
+    wordEls[i].el.classList.toggle("spoken", i < next);
   }
   activeIndex = next;
+  if (next >= 0) followWord(wordEls[next].el);
 }
 
 function tick() {
   highlight(audio.currentTime);
-  paintProgress();
   raf = audio.paused ? 0 : requestAnimationFrame(tick);
 }
 
@@ -198,7 +173,13 @@ function stopRaf() {
   raf = 0;
 }
 
-// ---------- transcript rendering ----------
+function updateFade() {
+  const box = els.transcript;
+  const more = box.scrollHeight - box.scrollTop - box.clientHeight > 2;
+  box.classList.toggle("fade", more);
+}
+
+// ---------- transcript ----------
 
 function renderPlaceholder(text) {
   els.transcript.classList.add("placeholder");
@@ -206,22 +187,18 @@ function renderPlaceholder(text) {
   els.transcript.textContent = text;
   wordEls = [];
   activeIndex = -1;
-  els.timingBadge.hidden = true;
+  updateFade();
 }
 
-/** Build clickable word spans and line their timing up with the clip. */
 function renderWords() {
   const clip = loaded;
-  if (!clip || !clip.transcript) {
-    renderPlaceholder(
-      clip ? "Transcript unavailable for this clip." : "Press play to hear this voice.",
-    );
+  if (!clip?.transcript) {
+    renderPlaceholder(clip ? "Transcript unavailable for this clip." : "Press play to hear this voice.");
     return;
   }
-  const tokens = tokenize(clip.transcript);
   const frag = document.createDocumentFragment();
   const spans = [];
-  for (const token of tokens) {
+  for (const token of tokenize(clip.transcript)) {
     if (!token.isWord) {
       frag.appendChild(document.createTextNode(token.text));
       continue;
@@ -235,27 +212,22 @@ function renderWords() {
   }
   els.transcript.replaceChildren(frag);
   els.transcript.classList.remove("placeholder");
+  els.transcript.scrollTop = 0;
   retime(spans);
+  updateFade();
 }
 
-/** Timing needs the clip's duration for the estimate, so redo it once metadata loads. */
+/**
+ * Word timing uses the API's timestamps; a clip without them is spread across
+ * its duration by word length, so redo it once the duration is known.
+ */
 function retime(spans = wordEls.map((w) => w.el)) {
   if (!loaded) return;
   const words = spans.map((s) => s.textContent ?? "");
-  const { timings, exact } = alignTimings(words, loaded.stamps, clipDuration());
-  exactTiming = exact;
-  wordEls = spans.map((el, i) => ({
-    el,
-    start: timings[i]?.start ?? Number.POSITIVE_INFINITY,
-    end: timings[i]?.end ?? Number.POSITIVE_INFINITY,
-  }));
+  const { timings } = alignTimings(words, loaded.stamps, clipDuration());
+  wordEls = spans.map((el, i) => ({ el, start: timings[i]?.start ?? Number.POSITIVE_INFINITY }));
   activeIndex = -2;
   highlight(audio.currentTime || 0);
-  els.timingBadge.hidden = !spans.length || (!exact && !clipDuration());
-  els.timingBadge.textContent = exact ? "word timestamps" : "estimated timing";
-  els.timingBadge.title = exact
-    ? "Highlighting follows Cartesia word-level timestamps."
-    : "No timestamps for this clip, so timing is estimated from word length.";
 }
 
 function loadClip(clip) {
@@ -263,16 +235,13 @@ function loadClip(clip) {
   audio.pause();
   loaded = clip;
   audio.src = clip.src;
-  audio.currentTime = 0;
-  els.progress.hidden = false;
   editing = false;
   syncModeUi();
   renderWords();
-  paintProgress();
 }
 
-async function playLoaded(from) {
-  if (typeof from === "number") audio.currentTime = from;
+async function playFrom(time) {
+  if (typeof time === "number") audio.currentTime = time;
   try {
     await audio.play();
   } catch {
@@ -283,22 +252,6 @@ async function playLoaded(from) {
 
 // ---------- fetching audio ----------
 
-function currentControls() {
-  const args = {
-    model_id: els.modelSelect.value || DEFAULT_MODEL,
-    sample_rate: Number(els.sampleRateSelect.value) || DEFAULT_SAMPLE_RATE,
-    normalization: els.normalizationSelect.value || "auto",
-  };
-  const speed = Number(els.speedInput.value);
-  const volume = Number(els.volumeInput.value);
-  if (Math.abs(speed - 1) > 1e-6) args.speed = speed;
-  if (Math.abs(volume - 1) > 1e-6) args.volume = volume;
-  if (els.emotionSelect.value) args.emotion = els.emotionSelect.value;
-  if (els.dictSelect.value) args.pronunciation_dict_id = els.dictSelect.value;
-  if (els.localeSelect.value) args.locale = els.localeSelect.value;
-  return args;
-}
-
 function clipFrom(payload, fallbackTranscript) {
   if (!payload?.audio_base64) throw new Error("No audio came back");
   const mime = payload.mime_type || "audio/wav";
@@ -307,7 +260,6 @@ function clipFrom(payload, fallbackTranscript) {
     src: `data:${mime};base64,${payload.audio_base64}`,
     transcript: typeof payload.transcript === "string" ? payload.transcript : fallbackTranscript ?? "",
     stamps: Array.isArray(payload.words) ? payload.words : [],
-    source: payload.source || "generated",
   };
 }
 
@@ -318,7 +270,7 @@ function sampleLine() {
     : "Hi there. Here's a quick preview of how I sound.";
 }
 
-async function generate(text, button) {
+async function generate(text) {
   const transcript = String(text ?? "").trim();
   if (!transcript) {
     setNote("Type something for the voice to say.", true);
@@ -326,15 +278,12 @@ async function generate(text, button) {
     return null;
   }
   setNote("");
-  setBusy(true, button);
+  setBusy(true);
   setPlayState({ loading: true });
   try {
-    const payload = await callTool("preview_voice", {
-      voice_id: voiceId,
-      transcript,
-      ...currentControls(),
-    });
-    return clipFrom(payload, transcript);
+    const args = { voice_id: voiceId, transcript };
+    if (els.localeSelect.value) args.locale = els.localeSelect.value;
+    return clipFrom(await callTool("preview_voice", args), transcript);
   } catch (err) {
     setNote(err?.message || "Generation failed.", true);
     return null;
@@ -345,7 +294,7 @@ async function generate(text, button) {
 }
 
 async function fetchDefaultPreview() {
-  setBusy(true, null);
+  setBusy(true);
   setPlayState({ loading: true });
   try {
     return clipFrom(await callTool("preview_voice", { voice_id: voiceId }));
@@ -362,43 +311,33 @@ async function fetchDefaultPreview() {
 async function onPlay() {
   if (busy || !voiceId) return;
   if (loaded && audio.src) {
-    if (audio.paused) {
-      await playLoaded(audio.ended ? 0 : undefined);
-    } else {
-      audio.pause();
-    }
+    if (audio.paused) await playFrom(audio.ended ? 0 : undefined);
+    else audio.pause();
     return;
   }
   if (mode === "custom") {
-    await onGenerate(els.generateInline);
+    await onGenerate();
     return;
   }
   let clip = clips.default || (await fetchDefaultPreview());
   if (!clip) {
     // No stored preview: a short generated line still lets the user hear the voice.
-    clip = await generate(sampleLine(), null);
+    clip = await generate(sampleLine());
     if (clip) setNote("This voice has no stored preview, so a sample line was generated.");
   }
   if (!clip) return;
   clips.default = clip;
   loadClip(clip);
-  await playLoaded(0);
+  await playFrom(0);
 }
 
-async function onGenerate(button) {
+async function onGenerate() {
   if (busy) return;
-  let text;
-  if (mode === "custom") {
-    text = els.editor.value;
-  } else {
-    // Regenerate what the default preview says, with the chosen controls.
-    text = clips.default?.transcript || sampleLine();
-  }
-  const clip = await generate(text, button);
+  const clip = await generate(els.editor.value);
   if (!clip) return;
-  clips[mode] = clip;
+  clips.custom = clip;
   loadClip(clip);
-  await playLoaded(0);
+  await playFrom(0);
 }
 
 function syncModeUi() {
@@ -406,9 +345,12 @@ function syncModeUi() {
   const showEditor = custom && (editing || !clips.custom);
   els.editor.hidden = !showEditor;
   els.transcript.hidden = showEditor;
-  els.progress.hidden = showEditor || !loaded;
-  els.generateInline.hidden = !custom;
-  els.generateInline.querySelector(".label").textContent = showEditor ? "Generate" : "Edit";
+  els.generateBtn.hidden = !custom;
+  els.generateBtn.querySelector(".label").textContent = busy
+    ? "Generating…"
+    : showEditor
+      ? "Generate"
+      : "Edit";
   els.modeSelect.value = mode;
 }
 
@@ -421,95 +363,22 @@ function setMode(next) {
   const clip = clips[mode];
   if (clip) {
     loadClip(clip);
-  } else {
-    loaded = null;
-    audio.removeAttribute("src");
-    audio.load();
-    editing = mode === "custom";
-    renderWords();
-    paintProgress();
-    syncModeUi();
-    if (mode === "custom") {
-      if (!els.editor.value) els.editor.value = clips.default?.transcript || sampleLine();
-      els.editor.focus();
-      els.editor.select();
-    }
+    return;
+  }
+  loaded = null;
+  audio.removeAttribute("src");
+  audio.load();
+  editing = mode === "custom";
+  renderWords();
+  syncModeUi();
+  if (mode === "custom") {
+    if (!els.editor.value) els.editor.value = clips.default?.transcript || sampleLine();
+    els.editor.focus();
+    els.editor.select();
   }
 }
 
-// ---------- controls drawer ----------
-
-function updateSummary() {
-  els.speedValue.textContent = `${Number(els.speedInput.value).toFixed(2).replace(/0$/, "")}x`;
-  els.volumeValue.textContent = `${Number(els.volumeInput.value).toFixed(2).replace(/0$/, "")}x`;
-  const parts = [
-    els.modelSelect.value || DEFAULT_MODEL,
-    sampleRateLabel(Number(els.sampleRateSelect.value) || DEFAULT_SAMPLE_RATE),
-    els.speedValue.textContent,
-  ];
-  if (els.emotionSelect.value) parts.push(els.emotionSelect.value);
-  els.controlsSummary.textContent = parts.join(" · ");
-}
-
-function option(value, label, selected = false) {
-  const opt = document.createElement("option");
-  opt.value = value;
-  opt.textContent = label;
-  opt.selected = selected;
-  return opt;
-}
-
-function initStaticControls() {
-  els.modelSelect.replaceChildren(option(DEFAULT_MODEL, modelLabel(DEFAULT_MODEL), true));
-  els.sampleRateSelect.replaceChildren(
-    ...SAMPLE_RATES.map((rate) => option(String(rate), sampleRateLabel(rate), rate === DEFAULT_SAMPLE_RATE)),
-  );
-  els.emotionSelect.replaceChildren(
-    ...EMOTIONS.map((e) => option(e, e ? e[0].toUpperCase() + e.slice(1) : "Default")),
-  );
-  updateSummary();
-}
-
-function resetControls() {
-  els.modelSelect.value = DEFAULT_MODEL;
-  els.sampleRateSelect.value = String(DEFAULT_SAMPLE_RATE);
-  els.normalizationSelect.value = "auto";
-  els.speedInput.value = "1";
-  els.volumeInput.value = "1";
-  els.emotionSelect.value = "";
-  els.dictSelect.value = "";
-  updateSummary();
-}
-
-/** Models and dictionaries come from the account, so load them once the drawer opens. */
-async function loadCatalogs() {
-  if (catalogsLoaded) return;
-  catalogsLoaded = true;
-  const [models, dicts] = await Promise.allSettled([
-    callTool("list_models", { capability: "tts" }),
-    callTool("list_pronunciation_dicts", { limit: 100 }),
-  ]);
-  if (models.status === "fulfilled" && Array.isArray(models.value?.data)) {
-    const ids = models.value.data
-      .filter((m) => m?.capability === "tts" && typeof m.id === "string")
-      .map((m) => m.id);
-    const current = els.modelSelect.value;
-    const all = [DEFAULT_MODEL, ...ids.filter((id) => id !== DEFAULT_MODEL)];
-    els.modelSelect.replaceChildren(...all.map((id) => option(id, modelLabel(id), id === current)));
-  }
-  if (dicts.status === "fulfilled" && Array.isArray(dicts.value?.data)) {
-    const current = els.dictSelect.value;
-    els.dictSelect.replaceChildren(
-      option("", "None", !current),
-      ...dicts.value.data
-        .filter((d) => typeof d?.id === "string")
-        .map((d) => option(d.id, d.name || d.id, d.id === current)),
-    );
-  }
-  updateSummary();
-}
-
-// ---------- voice rendering ----------
+// ---------- voice ----------
 
 function voiceLocales(v) {
   const list = Array.isArray(v?.locales) ? v.locales : [];
@@ -520,45 +389,77 @@ function voiceLocales(v) {
   return [...new Set(tags)];
 }
 
-function renderMetadata(v) {
+function option(value, label, selected = false) {
+  const opt = document.createElement("option");
+  opt.value = value;
+  opt.textContent = label;
+  opt.selected = selected;
+  return opt;
+}
+
+function showLocale() {
+  const tag = els.localeSelect.value;
+  els.localeFlag.textContent = localeFlag(tag);
+  els.localeName.textContent = localeLabel(tag);
+}
+
+function span(text, cls) {
+  const el = document.createElement("span");
+  if (cls) el.className = cls;
+  el.textContent = text;
+  return el;
+}
+
+function renderAttributes(v) {
   const rows = [];
   const add = (label, node) => rows.push([label, node]);
-  const text = (s, cls) => {
-    const el = document.createElement("span");
-    if (cls) el.className = cls;
-    el.textContent = s;
-    return el;
-  };
 
+  if (voiceId) {
+    const row = document.createElement("div");
+    row.className = "id-row";
+    const id = span(middleTruncate(voiceId), "mono");
+    id.title = voiceId;
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "icon-btn";
+    copy.setAttribute("aria-label", "Copy voice ID");
+    copy.title = "Copy voice ID";
+    copy.innerHTML = COPY_ICON;
+    copy.addEventListener("click", async () => {
+      toast((await copyText(voiceId)) ? "Voice ID copied" : "Couldn't copy the voice ID");
+    });
+    row.append(id, copy);
+    add("Voice ID", row);
+  }
   if (typeof v.description === "string" && v.description.trim()) {
-    add("Description", text(v.description.trim(), "description"));
+    add("Description", span(v.description.trim()));
   }
   const locales = voiceLocales(v);
   if (locales.length) {
-    const wrap = document.createElement("div");
-    wrap.className = "pills";
-    if (locales.length > 2) {
-      const count = document.createElement("button");
-      count.type = "button";
-      count.className = "count";
-      count.textContent = `${locales.length} languages`;
-      count.setAttribute("aria-expanded", "false");
-      count.addEventListener("click", () => {
-        wrap.replaceChildren(...locales.map((l) => text(localeLabel(l), "pill")));
-      });
-      wrap.append(count);
+    const list = () => {
+      const wrap = document.createElement("div");
+      wrap.className = "lang-list";
+      wrap.append(...locales.map((l) => span(`${localeFlag(l)} ${localeLabel(l)}`.trim())));
+      return wrap;
+    };
+    if (locales.length > 1) {
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "languages-toggle";
+      toggle.textContent = `${locales.length} languages`;
+      toggle.addEventListener("click", () => toggle.replaceWith(list()));
+      add("Languages", toggle);
     } else {
-      wrap.append(...locales.map((l) => text(localeLabel(l), "pill")));
+      add("Languages", list());
     }
-    add("Languages", wrap);
   }
   const age = v.age ?? v.age_group;
-  if (age != null && String(age).trim()) add("Age", text(String(age)));
-  const useCases = Array.isArray(v.use_cases) ? v.use_cases : Array.isArray(v.tags) ? v.tags : [];
+  if (age != null && String(age).trim()) add("Age", span(titleCase(age)));
+  const useCases = (Array.isArray(v.use_cases) ? v.use_cases : []).filter((u) => typeof u === "string");
   if (useCases.length) {
     const wrap = document.createElement("div");
     wrap.className = "pills";
-    wrap.append(...useCases.filter((u) => typeof u === "string").map((u) => text(u, "pill")));
+    wrap.append(...useCases.map((u) => span(titleCase(u), "pill")));
     add("Use cases", wrap);
   }
 
@@ -570,21 +471,19 @@ function renderMetadata(v) {
     dd.append(node);
     frag.append(dt, dd);
   }
-  els.metadata.replaceChildren(frag);
-  els.metadata.hidden = rows.length === 0;
+  els.attributes.replaceChildren(frag);
+  els.attributes.hidden = rows.length === 0;
 }
 
-function renderVoiceId(id) {
+function setVoiceId(id) {
   voiceId = id;
-  els.voiceId.textContent = id;
-  els.copyId.title = `Copy voice ID ${id}`;
-  els.copyId.hidden = !id;
-  els.playBtn.disabled = busy || !id;
+  els.shareBtn.hidden = !id;
+  els.playBtn.disabled = !id;
 }
 
 function renderVoice(v) {
   voice = v;
-  if (typeof v.id === "string") renderVoiceId(v.id);
+  if (typeof v.id === "string") setVoiceId(v.id);
   els.voiceName.textContent = (v.name || "Voice").trim();
   els.voiceName.classList.remove("skeleton");
 
@@ -597,94 +496,67 @@ function renderVoice(v) {
   const locales = voiceLocales(v);
   const native = Array.isArray(v.locales) ? v.locales.find((l) => l?.is_native)?.locale : null;
   els.localeSelect.replaceChildren(
-    ...locales.map((l) => option(l, localeLabel(l), l === (native || locales[0]))),
+    ...locales.map((l) => option(l, `${localeFlag(l)} ${localeLabel(l)}`.trim(), l === (native || locales[0]))),
   );
-  els.localeSelect.hidden = locales.length === 0;
+  els.localePill.hidden = locales.length === 0;
+  els.localePill.classList.toggle("single", locales.length < 2);
   els.localeSelect.disabled = locales.length < 2;
+  showLocale();
 
-  renderMetadata(v);
+  renderAttributes(v);
   els.card.setAttribute("aria-busy", "false");
 }
 
 // ---------- events ----------
 
 els.playBtn.addEventListener("click", onPlay);
-els.generateBtn.addEventListener("click", () => onGenerate(els.generateBtn));
-els.generateInline.addEventListener("click", () => {
+els.generateBtn.addEventListener("click", () => {
   if (!els.editor.hidden) {
-    onGenerate(els.generateInline);
-  } else {
-    audio.pause();
-    editing = true;
-    if (clips.custom) els.editor.value = clips.custom.transcript;
-    syncModeUi();
-    els.editor.focus();
+    onGenerate();
+    return;
   }
+  audio.pause();
+  editing = true;
+  if (clips.custom) els.editor.value = clips.custom.transcript;
+  syncModeUi();
+  els.editor.focus();
 });
 els.editor.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
     e.preventDefault();
-    onGenerate(els.generateInline);
+    onGenerate();
   }
 });
 els.modeSelect.addEventListener("change", () => setMode(els.modeSelect.value));
+els.localeSelect.addEventListener("change", () => {
+  showLocale();
+  // The stored preview is in the native locale; the next Play speaks the chosen one.
+  if (mode === "default" && clips.default) {
+    clips.default = null;
+    loaded = null;
+    audio.pause();
+    audio.removeAttribute("src");
+    renderWords();
+  }
+});
 
+els.transcript.addEventListener("scroll", updateFade);
 els.transcript.addEventListener("click", (e) => {
-  const span = e.target instanceof Element ? e.target.closest(".word") : null;
-  if (!span || !loaded) return;
-  const word = wordEls[Number(span.dataset.index)];
+  const target = e.target instanceof Element ? e.target.closest(".word") : null;
+  if (!target || !loaded) return;
+  const word = wordEls[Number(target.dataset.index)];
   if (!word || !Number.isFinite(word.start)) return;
   audio.currentTime = word.start;
   activeIndex = -2;
   highlight(word.start + 0.001);
-  paintProgress();
-  if (audio.paused) playLoaded();
+  if (audio.paused) playFrom();
 });
 
-function seekFromEvent(e) {
-  const rect = els.progress.getBoundingClientRect();
-  const duration = clipDuration();
-  if (!rect.width || !duration) return;
-  audio.currentTime = (Math.min(Math.max(0, e.clientX - rect.left), rect.width) / rect.width) * duration;
-  highlight(audio.currentTime);
-  paintProgress();
-}
-els.progress.addEventListener("click", seekFromEvent);
-els.progress.addEventListener("keydown", (e) => {
-  const duration = clipDuration();
-  if (!duration) return;
-  if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-    e.preventDefault();
-    audio.currentTime = Math.min(duration, Math.max(0, audio.currentTime + (e.key === "ArrowRight" ? 1 : -1)));
-    highlight(audio.currentTime);
-    paintProgress();
-  }
-});
-
-els.copyId.addEventListener("click", async () => {
+els.shareBtn.addEventListener("click", async () => {
   if (!voiceId) return;
-  toast((await copyText(voiceId)) ? "Voice ID copied" : "Couldn't copy the voice ID");
+  const url = `${PLAYGROUND_VOICE_URL}${encodeURIComponent(voiceId)}`;
+  toast((await copyText(url)) ? "Link copied" : "Couldn't copy the link");
 });
-
-els.drawerToggle.addEventListener("click", () => {
-  const open = !els.drawer.classList.contains("open");
-  els.drawer.classList.toggle("open", open);
-  els.controls.hidden = !open;
-  els.drawerToggle.setAttribute("aria-expanded", String(open));
-  if (open) loadCatalogs();
-});
-for (const input of [
-  els.modelSelect,
-  els.sampleRateSelect,
-  els.normalizationSelect,
-  els.speedInput,
-  els.volumeInput,
-  els.emotionSelect,
-  els.dictSelect,
-]) {
-  input.addEventListener("input", updateSummary);
-}
-els.resetControls.addEventListener("click", resetControls);
 
 audio.addEventListener("play", () => {
   setPlayState({ playing: true });
@@ -695,35 +567,28 @@ audio.addEventListener("play", () => {
 audio.addEventListener("pause", () => {
   setPlayState({ playing: false });
   stopRaf();
-  paintProgress();
 });
 audio.addEventListener("ended", () => {
   setPlayState({ playing: false });
   stopRaf();
   els.transcript.classList.remove("playing");
-  activeIndex = -2;
-  highlight(Number.POSITIVE_INFINITY);
-  for (const w of wordEls) w.el.classList.remove("active");
-  paintProgress();
+  for (const w of wordEls) w.el.classList.remove("active", "spoken");
+  activeIndex = -1;
 });
-audio.addEventListener("loadedmetadata", () => {
-  retime();
-  paintProgress();
-});
+audio.addEventListener("loadedmetadata", () => retime());
 audio.addEventListener("error", () => {
   if (!audio.getAttribute("src")) return;
   setPlayState({ playing: false });
   setNote("Couldn't play this clip.", true);
 });
+new ResizeObserver(updateFade).observe(els.transcript);
 
 // ---------- host ----------
-
-initStaticControls();
 
 const app = new App({ name: "Cartesia Voice Preview", version: "1.0.0" });
 app.ontoolinput = (params) => {
   const id = params?.arguments?.voice_id;
-  if (typeof id === "string" && id && !voiceId) renderVoiceId(id);
+  if (typeof id === "string" && id && !voiceId) setVoiceId(id);
 };
 app.ontoolresult = (params) => {
   if (params?.isError) {

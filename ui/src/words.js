@@ -103,25 +103,6 @@ export function activeWordIndex(timings, time) {
   return found;
 }
 
-/** @param {number} rate */
-export function sampleRateLabel(rate) {
-  const khz = Number(rate) / 1000;
-  return `${Number.isInteger(khz) ? khz : khz.toFixed(2).replace(/0$/, "")} kHz`;
-}
-
-/** @param {string} id e.g. `sonic-3-2026-01-12` or `sonic-latest` */
-export function modelLabel(id) {
-  const s = String(id ?? "");
-  const m = /^sonic-(\d+)(?:[.-](\d+))?(?:-(\d{4}-\d{2}-\d{2}))?$/.exec(s);
-  if (m) {
-    const version = m[2] && !m[3] ? `${m[1]}.${m[2]}` : m[1];
-    return m[3] ? `Sonic ${version} · ${m[3]}` : `Sonic ${version}`;
-  }
-  if (s === "sonic-latest") return "Sonic (latest)";
-  if (s === "sonic-preview") return "Sonic (preview)";
-  return s;
-}
-
 /** @param {string} locale BCP-47 tag such as `en-US` */
 export function localeLabel(locale) {
   const tag = String(locale ?? "").replace("_", "-");
@@ -154,3 +135,62 @@ const REGION_ADJECTIVES = {
   PT: "Portugal",
   FR: "France",
 };
+
+// Region to show when a locale names only a language.
+const DEFAULT_REGIONS = {
+  en: "US",
+  es: "ES",
+  fr: "FR",
+  de: "DE",
+  it: "IT",
+  pt: "BR",
+  ja: "JP",
+  zh: "CN",
+  ko: "KR",
+  hi: "IN",
+  nl: "NL",
+  pl: "PL",
+  ru: "RU",
+  sv: "SE",
+  tr: "TR",
+  ar: "SA",
+  he: "IL",
+  id: "ID",
+  vi: "VN",
+  th: "TH",
+  uk: "UA",
+  da: "DK",
+  fi: "FI",
+  no: "NO",
+  el: "GR",
+  cs: "CZ",
+  ro: "RO",
+  hu: "HU",
+  ms: "MY",
+  tl: "PH",
+  bn: "BD",
+  ta: "IN",
+  te: "IN",
+};
+
+/** Flag emoji for a BCP-47 tag such as `en-US`, or "" when there is no region. */
+export function localeFlag(locale) {
+  const [lang, region] = String(locale ?? "").replace("_", "-").split("-");
+  const code = (region || DEFAULT_REGIONS[lang?.toLowerCase()] || "").toUpperCase();
+  if (!/^[A-Z]{2}$/.test(code)) return "";
+  return String.fromCodePoint(...[...code].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
+}
+
+/** Keep both ends of a long ID visible: `db6b0ed5-d5d3-463d-ae85…07d3c2b4`. */
+export function middleTruncate(text, head = 23, tail = 8) {
+  const s = String(text ?? "");
+  return s.length > head + tail + 1 ? `${s.slice(0, head)}…${s.slice(-tail)}` : s;
+}
+
+/** `young_adult` → `Young Adult`. */
+export function titleCase(text) {
+  return String(text ?? "")
+    .replace(/[_-]+/g, " ")
+    .trim()
+    .replace(/\b\p{L}/gu, (c) => c.toUpperCase());
+}

@@ -4,10 +4,11 @@ import { test } from "node:test";
 import {
   activeWordIndex,
   alignTimings,
+  localeFlag,
   localeLabel,
-  modelLabel,
+  middleTruncate,
   proportionalTimings,
-  sampleRateLabel,
+  titleCase,
   tokenize,
 } from "./words.js";
 
@@ -78,13 +79,21 @@ test("active word follows playback and holds through gaps", () => {
 });
 
 test("labels", () => {
-  assert.equal(sampleRateLabel(44100), "44.1 kHz");
-  assert.equal(sampleRateLabel(16000), "16 kHz");
-  assert.equal(sampleRateLabel(22050), "22.05 kHz");
-  assert.equal(modelLabel("sonic-3"), "Sonic 3");
-  assert.equal(modelLabel("sonic-latest"), "Sonic (latest)");
-  assert.equal(modelLabel("sonic-3-2026-01-12"), "Sonic 3 · 2026-01-12");
   assert.equal(localeLabel("en-US"), "English (American)");
   assert.equal(localeLabel("en_GB"), "English (British)");
   assert.equal(localeLabel("de"), "German");
+});
+
+test("flags, ids and attribute text", () => {
+  assert.equal(localeFlag("en-US"), "🇺🇸");
+  assert.equal(localeFlag("en_GB"), "🇬🇧");
+  assert.equal(localeFlag("ja"), "🇯🇵");
+  assert.equal(localeFlag("xx"), "");
+  assert.equal(
+    middleTruncate("db6b0ed5-d5d3-463d-ae85-ca52f07d3c2b4"),
+    "db6b0ed5-d5d3-463d-ae85…07d3c2b4",
+  );
+  assert.equal(middleTruncate("short"), "short");
+  assert.equal(titleCase("young_adult"), "Young Adult");
+  assert.equal(titleCase("Customer Service"), "Customer Service");
 });
