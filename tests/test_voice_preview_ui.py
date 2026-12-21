@@ -86,7 +86,9 @@ def _tts(args: dict) -> tuple[bool, dict, str]:
 
 @patch("cartesia_mcp.server._try_create_download_link", return_value="https://files.cartesia.ai/l/abc")
 @patch("cartesia_mcp.mcp_app.client")
-def test_word_timestamps_generate_over_sse_and_save(mock_client: MagicMock, _link: MagicMock) -> None:
+def test_word_timestamps_generate_over_sse_and_save(
+    mock_client: MagicMock, _link: MagicMock, tmp_path: Path
+) -> None:
     mock_client.tts.generate_sse.return_value = iter(_sse_events())
     mock_client.post.return_value = {"id": "file_new", "purpose": "tts_generation"}
 
@@ -98,6 +100,8 @@ def test_word_timestamps_generate_over_sse_and_save(mock_client: MagicMock, _lin
             "language": "es",
             "speed": 1.2,
             "word_timestamps": True,
+            # The local server also keeps a copy; keep it out of the repo.
+            "output_path": str(tmp_path / "clip.wav"),
         }
     )
 

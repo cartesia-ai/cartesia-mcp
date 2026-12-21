@@ -3,12 +3,11 @@ import { App } from "@modelcontextprotocol/ext-apps/app-with-deps";
 import { applyThemeFromHostContext } from "./theme.js";
 import {
   activeWordIndex,
-  alignTimings,
   localeFlag,
   localeLabel,
   titleCase,
   shareUrl,
-  tokenize,
+  timedTokens,
   voiceLocales,
 } from "./words.js";
 
@@ -196,9 +195,10 @@ function renderWords() {
     renderPlaceholder(clip ? "Transcript unavailable for this clip." : "Press play to hear this voice.");
     return;
   }
+  const { tokens } = timedTokens(clip.transcript, clip.stamps, clipDuration(), clip.language);
   const frag = document.createDocumentFragment();
-  const spans = [];
-  for (const token of tokenize(clip.transcript)) {
+  const timed = [];
+  for (const token of tokens) {
     if (!token.isWord) {
       frag.appendChild(document.createTextNode(token.text));
       continue;
@@ -206,28 +206,35 @@ function renderWords() {
     const span = document.createElement("span");
     span.className = "word";
     span.textContent = token.text;
-    span.dataset.index = String(spans.length);
+    span.dataset.index = String(timed.length);
     frag.appendChild(span);
-    spans.push(span);
+    timed.push({ el: span, start: token.start });
   }
+  setTextLanguage(els.transcript, clip.language);
   els.transcript.replaceChildren(frag);
   els.transcript.classList.remove("placeholder");
   els.transcript.scrollTop = 0;
-  retime(spans);
+  wordEls = timed;
+  activeIndex = -2;
+  highlight(audio.currentTime || 0);
   updateFade();
 }
 
-/**
- * Word timing uses the API's timestamps; a clip without them is spread across
- * its duration by word length, so redo it once the duration is known.
- */
-function retime(spans = wordEls.map((w) => w.el)) {
-  if (!loaded) return;
-  const words = spans.map((s) => s.textContent ?? "");
-  const { timings } = alignTimings(words, loaded.stamps, clipDuration());
-  wordEls = spans.map((el, i) => ({ el, start: timings[i]?.start ?? Number.POSITIVE_INFINITY }));
+/** Estimated timing depends on the clip's length, so redo it once that is known. */
+function retime() {
+  if (!loaded || !wordEls.length) return;
+  const { tokens, exact } = timedTokens(loaded.transcript, loaded.stamps, clipDuration(), loaded.language);
+  if (exact) return;
+  const starts = tokens.filter((t) => t.isWord).map((t) => t.start);
+  wordEls = wordEls.map((w, i) => ({ el: w.el, start: starts[i] ?? Number.POSITIVE_INFINITY }));
   activeIndex = -2;
   highlight(audio.currentTime || 0);
+}
+
+/** `lang` picks fonts and line breaking; `dir="auto"` lays Hebrew and Arabic out right to left. */
+function setTextLanguage(el, language) {
+  if (language) el.lang = language;
+  else el.removeAttribute("lang");
 }
 
 function loadClip(clip) {
@@ -264,6 +271,7 @@ function clipFrom(payload, transcript) {
     src: url,
     transcript,
     stamps: Array.isArray(payload.words) ? payload.words : [],
+    language: typeof payload.language === "string" ? payload.language : undefined,
   };
 }
 
@@ -274,6 +282,18 @@ const SAMPLE_LINES = {
   de: (n) => `Hallo, ich bin ${n}. So klinge ich.`,
   it: (n) => `Ciao, sono ${n}. Ecco come suono.`,
   pt: (n) => `Olá, eu sou ${n}. É assim que eu soo.`,
+  nl: (n) => `Hoi, ik ben ${n}. Zo klink ik.`,
+  // Non-Latin scripts leave the name out rather than mixing scripts mid-sentence.
+  he: () => "שלום! ככה נשמע הקול שלי.",
+  ar: () => "مرحبا! هكذا يبدو صوتي.",
+  ja: () => "こんにちは。これが私の声です。",
+  zh: () => "你好！这就是我的声音。",
+  ko: () => "안녕하세요! 제 목소리는 이렇습니다.",
+  hi: () => "नमस्ते! मेरी आवाज़ ऐसी है।",
+  ta: () => "வணக்கம்! என் குரல் இப்படித்தான் இருக்கும்.",
+  ru: () => "Привет! Вот как звучит мой голос.",
+  uk: () => "Привіт! Ось так звучить мій голос.",
+  th: () => "สวัสดี นี่คือเสียงของฉัน",
 };
 
 /** Two-letter language for `text_to_speech`, from the locale picked in the pill. */
@@ -295,7 +315,7 @@ async function requestClip(transcript, language) {
     output_format: OUTPUT_FORMAT,
     word_timestamps: true,
   });
-  return clipFrom(payload, transcript);
+  return { ...clipFrom(payload, transcript), language };
 }
 
 /**
@@ -333,6 +353,7 @@ function prefetchDefault() {
 function showPendingLine() {
   if (mode !== "default" || loaded || !voice) return;
   els.transcript.classList.remove("placeholder", "playing");
+  setTextLanguage(els.transcript, selectedLanguage());
   els.transcript.textContent = sampleLine();
   wordEls = [];
   activeIndex = -1;
@@ -366,11 +387,34 @@ function currentLine() {
   return loaded?.transcript || sampleLine();
 }
 
+/**
+ * Play starts only after a few seconds of generation, past the click that asked
+ * for it, and some browsers (Safari) then block it. Playing a silent clip during
+ * the click unlocks this audio element for the later play.
+ */
+let audioUnlocked = false;
+function unlockAudio() {
+  if (audioUnlocked || audio.getAttribute("src")) return;
+  audioUnlocked = true;
+  const silent = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQQAAAAAAAAA";
+  audio.src = silent;
+  audio.play().then(
+    () => {
+      audio.pause();
+      if (audio.getAttribute("src") === silent) audio.removeAttribute("src");
+    },
+    () => {
+      if (audio.getAttribute("src") === silent) audio.removeAttribute("src");
+    },
+  );
+}
+
 // ---------- actions ----------
 
 async function onPlay() {
   if (busy || !voiceId) return;
-  if (loaded && audio.src) {
+  unlockAudio();
+  if (loaded && audio.getAttribute("src") === loaded.src) {
     if (audio.paused) await playFrom(audio.ended ? 0 : undefined);
     else audio.pause();
     return;
@@ -404,6 +448,7 @@ async function onPlay() {
 
 async function onGenerate() {
   if (busy) return;
+  unlockAudio();
   const clip = await generate(els.editor.value);
   if (!clip) return;
   clips.custom = clip;
@@ -582,6 +627,7 @@ els.generateBtn.addEventListener("click", () => {
     return;
   }
   audio.pause();
+  setNote("");
   editing = true;
   if (clips.custom) els.editor.value = clips.custom.transcript;
   syncModeUi();
@@ -610,14 +656,40 @@ els.localeSelect.addEventListener("change", () => {
 els.transcript.addEventListener("scroll", updateFade);
 els.transcript.addEventListener("click", (e) => {
   const target = e.target instanceof Element ? e.target.closest(".word") : null;
-  if (!target || !loaded) return;
-  const word = wordEls[Number(target.dataset.index)];
-  if (!word || !Number.isFinite(word.start)) return;
-  audio.currentTime = word.start;
-  activeIndex = -2;
-  highlight(word.start + 0.001);
-  if (audio.paused) playFrom();
+  // While audio plays, a word click seeks to it; otherwise the click edits the line.
+  if (target && loaded && !audio.paused) {
+    const word = wordEls[Number(target.dataset.index)];
+    if (word && Number.isFinite(word.start)) {
+      audio.currentTime = word.start;
+      activeIndex = -2;
+      highlight(word.start + 0.001);
+    }
+    return;
+  }
+  editLine();
 });
+
+/** Open the editor on the line the card shows, so the user can change it and Generate. */
+function editLine() {
+  if (els.transcript.classList.contains("placeholder") && !voice) return;
+  const line = currentLine();
+  audio.pause();
+  stopRaf();
+  setNote("");
+  if (mode !== "custom") {
+    // The default clip's audio must not play under the new text.
+    mode = "custom";
+    setNote("");
+    loaded = null;
+    audio.removeAttribute("src");
+  }
+  editing = true;
+  els.editor.value = line;
+  setTextLanguage(els.editor, selectedLanguage());
+  syncModeUi();
+  els.editor.focus();
+  els.editor.setSelectionRange(line.length, line.length);
+}
 
 els.shareBtn.addEventListener("click", async () => {
   if (!voiceId) return;
@@ -627,12 +699,14 @@ els.shareBtn.addEventListener("click", async () => {
 
 audio.addEventListener("play", () => {
   setPlayState({ playing: true });
+  els.transcript.classList.add("audio-on");
   els.transcript.classList.add("playing");
   stopRaf();
   raf = requestAnimationFrame(tick);
 });
 audio.addEventListener("pause", () => {
   setPlayState({ playing: false });
+  els.transcript.classList.remove("audio-on");
   stopRaf();
 });
 audio.addEventListener("ended", () => {
@@ -644,7 +718,8 @@ audio.addEventListener("ended", () => {
 });
 audio.addEventListener("loadedmetadata", () => retime());
 audio.addEventListener("error", () => {
-  if (!audio.getAttribute("src")) return;
+  // No clip, or the silent unlock clip (a sandbox may block data: audio): nothing to report.
+  if (!loaded || audio.getAttribute("src") !== loaded.src) return;
   setPlayState({ playing: false });
   setNote("Couldn't play this clip.", true);
 });

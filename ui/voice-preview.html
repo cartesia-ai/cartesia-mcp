@@ -252,16 +252,21 @@
       .transcript.placeholder {
         color: var(--vp-muted);
       }
+      .transcript:not(.audio-on) {
+        cursor: text;
+      }
       .word {
         border-radius: 6px;
         padding: 1px 3px;
         margin: 0 -3px;
-        cursor: pointer;
         transition:
           background 90ms ease,
           color 90ms ease;
       }
-      .word:hover {
+      .transcript.audio-on .word {
+        cursor: pointer;
+      }
+      .transcript.audio-on .word:hover {
         background: var(--vp-word-hover);
       }
       .transcript.playing .word {
@@ -503,10 +508,11 @@
       </section>
 
       <section class="stage" aria-label="Transcript">
-        <div class="transcript placeholder" id="transcript">Press play to hear this voice.</div>
+        <div class="transcript placeholder" id="transcript" dir="auto" title="Click to edit">Press play to hear this voice.</div>
         <textarea
           class="editor"
           id="editor"
+          dir="auto"
           maxlength="500"
           placeholder="Type a line for this voice to say…"
           aria-label="Custom text"

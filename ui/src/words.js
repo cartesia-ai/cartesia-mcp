@@ -227,3 +227,101 @@ export function shareUrl(voiceId, text) {
   if (line) params.set("preview_text", line);
   return `${PLAYGROUND_VOICES}${encodeURIComponent(id)}?${params}`;
 }
+
+/**
+ * @typedef {{ text: string, isWord: boolean, start: number, end: number }} TimedToken
+ */
+
+/** Word segments of `text`, using the locale's rules where the runtime has them. */
+function segmentWords(text, locale) {
+  if (typeof Intl.Segmenter === "function") {
+    try {
+      const segmenter = new Intl.Segmenter(locale || undefined, { granularity: "word" });
+      return [...segmenter.segment(text)].map((s) => ({
+        text: s.segment,
+        index: s.index,
+        isWord: Boolean(s.isWordLike),
+      }));
+    } catch {
+      /* unknown locale: fall through */
+    }
+  }
+  let index = 0;
+  return tokenize(text).map((t) => {
+    const seg = { text: t.text, index, isWord: t.isWord };
+    index += t.text.length;
+    return seg;
+  });
+}
+
+/**
+ * Where each API timestamp sits in the transcript, as character ranges. The API
+ * reports words for spaced scripts but single characters (or code points) for
+ * Japanese, Chinese and Thai, so match by position rather than by count.
+ */
+function stampRanges(text, stamps) {
+  const ranges = [];
+  let cursor = 0;
+  for (const stamp of stamps) {
+    const piece = String(stamp?.word ?? "");
+    if (!piece || !Number.isFinite(stamp.start)) continue;
+    const at = text.indexOf(piece, cursor);
+    if (at < 0 || at - cursor > 40) continue;
+    ranges.push({ from: at, to: at + piece.length, start: stamp.start, end: stamp.end });
+    cursor = at + piece.length;
+  }
+  return ranges;
+}
+
+/**
+ * Split a transcript into display tokens and give each word its timing.
+ * Words follow the locale's segmenter, so CJK and Thai get real words instead
+ * of one token per sentence or per combining mark. A word's span covers the
+ * timestamps inside it; with no timestamps, timing is spread by word length.
+ * @param {string} text
+ * @param {{word:string,start:number,end:number}[]} stamps
+ * @param {number} duration clip length, for the estimate
+ * @param {string} [locale]
+ * @returns {{ tokens: TimedToken[], exact: boolean }}
+ */
+export function timedTokens(text, stamps, duration, locale) {
+  const source = String(text ?? "");
+  const segments = segmentWords(source, locale);
+  const ranges = stampRanges(source, Array.isArray(stamps) ? stamps : []);
+  const words = segments.filter((s) => s.isWord);
+  const exact = ranges.length > 0;
+
+  if (!exact) {
+    const estimate = proportionalTimings(
+      words.map((w) => w.text),
+      duration,
+    );
+    let i = 0;
+    return {
+      tokens: segments.map((s) => {
+        const t = s.isWord ? estimate[i++] : null;
+        return {
+          text: s.text,
+          isWord: s.isWord,
+          start: t?.start ?? Number.POSITIVE_INFINITY,
+          end: t?.end ?? Number.POSITIVE_INFINITY,
+        };
+      }),
+      exact,
+    };
+  }
+
+  let previousEnd = 0;
+  const tokens = segments.map((s) => {
+    if (!s.isWord) return { text: s.text, isWord: false, start: Infinity, end: Infinity };
+    const from = s.index;
+    const to = s.index + s.text.length;
+    const inside = ranges.filter((r) => r.from < to && r.to > from);
+    // A word with no stamp of its own (rare) starts where the last one ended.
+    const start = inside.length ? Math.min(...inside.map((r) => r.start)) : previousEnd;
+    const end = inside.length ? Math.max(...inside.map((r) => r.end)) : start;
+    previousEnd = Math.max(previousEnd, end);
+    return { text: s.text, isWord: true, start, end };
+  });
+  return { tokens, exact };
+}

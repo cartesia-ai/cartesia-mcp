@@ -8,6 +8,7 @@ import {
   localeLabel,
   proportionalTimings,
   shareUrl,
+  timedTokens,
   titleCase,
   tokenize,
   voiceLocales,
@@ -121,4 +122,62 @@ test("share links open the Playground on the same line", () => {
   assert.equal(url.searchParams.get("preview_text"), "I have an opening on Thursday at 2:30 PM, or Friday?");
   assert.match(url.search, /preview_text=I\+have\+an/);
   assert.equal(shareUrl(id, ""), `https://play.cartesia.ai/voices/${id}?q=${id}`);
+});
+
+// Timestamps as the live API returned them for Skylar.
+const per = (chars, step = 0.1) => [...chars].map((c, i) => ({ word: c, start: i * step, end: (i + 1) * step }));
+const words = (tokens) => tokens.filter((t) => t.isWord).map((t) => t.text);
+
+test("Japanese and Chinese get words, timed from per-character stamps", () => {
+  const ja = "こんにちは、スカイラーです。";
+  const { tokens, exact } = timedTokens(ja, per(ja), 2, "ja");
+  assert.equal(exact, true);
+  assert.ok(words(tokens).length >= 3, words(tokens).join("|"));
+  assert.ok(!words(tokens).includes(ja), "whole sentence must not be one word");
+  const first = tokens.find((t) => t.isWord);
+  assert.equal(first.text, "こんにちは");
+  assert.equal(first.start, 0);
+  assert.equal(first.end, 0.5);
+
+  const zh = "你好，我是斯凯勒。";
+  const zhWords = words(timedTokens(zh, per(zh), 1, "zh").tokens);
+  assert.ok(zhWords.includes("你好"), zhWords.join("|"));
+});
+
+test("Thai combining marks stay inside their word", () => {
+  const th = "สวัสดีค่ะ ฉันชื่อสกายลาร์";
+  const { tokens } = timedTokens(th, per(th, 0.05), 2, "th");
+  for (const w of words(tokens)) {
+    assert.ok(!/^\p{M}/u.test(w), `word starts with a combining mark: ${w}`);
+  }
+  assert.ok(words(tokens).length >= 3, words(tokens).join("|"));
+});
+
+test("RTL and spaced scripts keep the API's word timing", () => {
+  const he = "שלום, אני סקיילר.";
+  const stamps = [
+    { word: "שלום,", start: 0.04, end: 0.5 },
+    { word: "אני", start: 0.6, end: 0.8 },
+    { word: "סקיילר.", start: 0.9, end: 1.5 },
+  ];
+  const { tokens, exact } = timedTokens(he, stamps, 2, "he");
+  assert.equal(exact, true);
+  assert.deepEqual(
+    tokens.filter((t) => t.isWord).map((t) => [t.text, t.start, t.end]),
+    [
+      ["שלום", 0.04, 0.5],
+      ["אני", 0.6, 0.8],
+      ["סקיילר", 0.9, 1.5],
+    ],
+  );
+  // Punctuation and spaces stay as plain text, in order.
+  assert.equal(tokens.map((t) => t.text).join(""), he);
+});
+
+test("no stamps: words are estimated across the clip", () => {
+  const { tokens, exact } = timedTokens("one two", [], 2, "en");
+  assert.equal(exact, false);
+  const timed = tokens.filter((t) => t.isWord);
+  assert.equal(timed[0].start, 0);
+  assert.equal(timed.at(-1).end, 2);
 });
