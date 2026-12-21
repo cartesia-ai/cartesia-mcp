@@ -250,24 +250,40 @@ async function playFrom(time) {
   }
 }
 
-// ---------- fetching audio ----------
+// ---------- generating audio ----------
 
-function clipFrom(payload, fallbackTranscript) {
-  if (!payload?.audio_base64) throw new Error("No audio came back");
-  const mime = payload.mime_type || "audio/wav";
+/** The same request the model would make; only the card asks for word timestamps. */
+const OUTPUT_FORMAT = { container: "wav", encoding: "pcm_s16le", sample_rate: 44100 };
+
+function clipFrom(payload, transcript) {
+  const url = payload?.download_url;
+  if (typeof url !== "string" || !url.startsWith("https://")) {
+    throw new Error("The clip was generated but has no playable link.");
+  }
   return {
-    // A data URL plays inside the sandbox with no network access and never expires.
-    src: `data:${mime};base64,${payload.audio_base64}`,
-    transcript: typeof payload.transcript === "string" ? payload.transcript : fallbackTranscript ?? "",
+    src: url,
+    transcript,
     stamps: Array.isArray(payload.words) ? payload.words : [],
   };
 }
 
+const SAMPLE_LINES = {
+  en: (n) => `Hi, I'm ${n}. Here's a quick preview of how I sound.`,
+  es: (n) => `Hola, soy ${n}. Así es como sueno.`,
+  fr: (n) => `Bonjour, je suis ${n}. Voici un aperçu de ma voix.`,
+  de: (n) => `Hallo, ich bin ${n}. So klinge ich.`,
+  it: (n) => `Ciao, sono ${n}. Ecco come suono.`,
+  pt: (n) => `Olá, eu sou ${n}. É assim que eu soo.`,
+};
+
+/** Two-letter language for `text_to_speech`, from the locale picked in the pill. */
+function selectedLanguage() {
+  return (els.localeSelect.value || voice?.language || "en").split(/[-_]/)[0].toLowerCase();
+}
+
 function sampleLine() {
-  const name = (voice?.name || "").trim();
-  return name
-    ? `Hi, I'm ${name}. Here's a quick preview of how I sound.`
-    : "Hi there. Here's a quick preview of how I sound.";
+  const name = (voice?.name || "").trim() || "this voice";
+  return (SAMPLE_LINES[selectedLanguage()] ?? SAMPLE_LINES.en)(name);
 }
 
 async function generate(text) {
@@ -281,28 +297,20 @@ async function generate(text) {
   setBusy(true);
   setPlayState({ loading: true });
   try {
-    const args = { voice_id: voiceId, transcript };
-    if (els.localeSelect.value) args.locale = els.localeSelect.value;
-    return clipFrom(await callTool("preview_voice", args), transcript);
+    const payload = await callTool("text_to_speech", {
+      transcript,
+      voice_id: voiceId,
+      language: selectedLanguage(),
+      output_format: OUTPUT_FORMAT,
+      word_timestamps: true,
+    });
+    return clipFrom(payload, transcript);
   } catch (err) {
     setNote(err?.message || "Generation failed.", true);
     return null;
   } finally {
     setBusy(false);
     setPlayState({ playing: !audio.paused });
-  }
-}
-
-async function fetchDefaultPreview() {
-  setBusy(true);
-  setPlayState({ loading: true });
-  try {
-    return clipFrom(await callTool("preview_voice", { voice_id: voiceId }));
-  } catch {
-    return null;
-  } finally {
-    setBusy(false);
-    setPlayState({ playing: false });
   }
 }
 
@@ -319,12 +327,8 @@ async function onPlay() {
     await onGenerate();
     return;
   }
-  let clip = clips.default || (await fetchDefaultPreview());
-  if (!clip) {
-    // No stored preview: a short generated line still lets the user hear the voice.
-    clip = await generate(sampleLine());
-    if (clip) setNote("This voice has no stored preview, so a sample line was generated.");
-  }
+  // Generated on first Play, then replayed from the same link.
+  const clip = clips.default || (await generate(sampleLine()));
   if (!clip) return;
   clips.default = clip;
   loadClip(clip);
@@ -523,7 +527,7 @@ els.editor.addEventListener("keydown", (e) => {
 els.modeSelect.addEventListener("change", () => setMode(els.modeSelect.value));
 els.localeSelect.addEventListener("change", () => {
   showLocale();
-  // The stored preview is in the native locale; the next Play speaks the chosen one.
+  // The sample line follows the language, so the next Play generates it again.
   if (mode === "default" && clips.default) {
     clips.default = null;
     loaded = null;

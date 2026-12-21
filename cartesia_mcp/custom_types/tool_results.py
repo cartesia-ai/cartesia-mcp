@@ -29,6 +29,7 @@ class GeneratedAudioResult(typing.TypedDict, total=False):
     pronunciation_dict_id: str | None
     output_format: dict[str, typing.Any] | None
     cartesia_version: str | None
+    words: list[dict[str, typing.Any]] | None
 
 
 class DownloadedFileResult(typing.TypedDict):

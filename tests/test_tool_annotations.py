@@ -10,7 +10,7 @@ import cartesia_mcp.server as server
 def test_all_tools_have_annotation_title_and_hint(monkeypatch):
     monkeypatch.setattr("cartesia_mcp.tool_visibility.admin_tools_available", lambda: True)
     tools = asyncio.run(server.mcp.list_tools())
-    assert len(tools) == 93
+    assert len(tools) == 92
 
     for tool in tools:
         assert tool.annotations is not None, f"{tool.name} is missing annotations"
@@ -80,7 +80,6 @@ def test_additive_tools():
         "download_file",
         "speech_to_text",
         "text_to_speech",
-        "preview_voice",
         "localize_voice",
         "clone_voice",
         "add_voice_accents",

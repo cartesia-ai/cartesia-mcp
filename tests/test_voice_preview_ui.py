@@ -1,32 +1,28 @@
-"""MCP App binding and the app-only `preview_voice` tool behind the get_voice card."""
+"""get_voice preview card, and `text_to_speech(word_timestamps=true)` that it plays."""
 
 from __future__ import annotations
 
 import asyncio
-import base64
 import io
 import re
 import wave
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-import pytest
 from mcp.client import Client
 
 import cartesia_mcp.server as server
-from cartesia_mcp.voice_preview import (
-    VOICE_PREVIEW_URI,
-    load_voice_preview_html,
-    pcm16_to_wav,
-    sniff_audio_mime,
-    words_from_timestamps,
-)
+from cartesia_mcp.tts_timestamps import pcm16_to_wav, words_from_timestamps
+from cartesia_mcp.voice_preview import VOICE_PREVIEW_URI, load_voice_preview_html
+
+WAV_S16 = {"container": "wav", "encoding": "pcm_s16le", "sample_rate": 24000}
 
 
 def test_voice_preview_html_is_self_contained() -> None:
     html = load_voice_preview_html()
     assert "Cartesia Voice Preview" in html
-    assert "preview_voice" in html
+    assert "word_timestamps" in html
     assert not re.search(r"<script[^>]+src=", html)
     assert "unpkg.com" not in html
     assert not re.search(r"""\bfrom\s*["']https?://""", html)
@@ -37,20 +33,17 @@ def test_get_voice_advertises_the_preview_card() -> None:
     meta = tools["get_voice"].meta or {}
     assert meta["ui"]["resourceUri"] == VOICE_PREVIEW_URI
     assert meta["ui/resourceUri"] == VOICE_PREVIEW_URI
+    # The card reuses text_to_speech; there is no separate preview tool.
+    assert "preview_voice" not in tools
 
 
-def test_preview_voice_is_app_only() -> None:
-    tools = {tool.name: tool for tool in asyncio.run(server.mcp.list_tools())}
-    ui = (tools["preview_voice"].meta or {})["ui"]
-    assert ui == {"resourceUri": VOICE_PREVIEW_URI, "visibility": ["app"]}
-
-
-def test_voice_preview_resource_needs_no_network() -> None:
+def test_voice_preview_resource_allows_cartesia_audio_links() -> None:
     resources = asyncio.run(server.mcp.list_resources())
     card = next(r for r in resources if str(r.uri) == VOICE_PREVIEW_URI)
     assert card.mime_type == "text/html;profile=mcp-app"
-    # Audio arrives as data URLs, so the iframe gets no connect or resource domains.
-    assert "csp" not in (card.meta or {}).get("ui", {})
+    csp = (card.meta or {}).get("ui", {}).get("csp", {})
+    assert csp.get("resourceDomains") == ["https://files.cartesia.ai"]
+    assert csp.get("connectDomains") == ["https://files.cartesia.ai"]
 
 
 def test_pcm16_to_wav_round_trips() -> None:
@@ -69,132 +62,139 @@ def test_words_from_timestamps_drops_blanks_and_bad_spans() -> None:
     ]
 
 
-@pytest.mark.parametrize(
-    ("audio", "content_type", "expected"),
-    [
-        (b"RIFF....", None, "audio/wav"),
-        (b"ID3....", None, "audio/mpeg"),
-        (b"OggS....", "application/octet-stream", "audio/ogg"),
-        (b"????", "audio/mpeg; charset=binary", "audio/mpeg"),
-    ],
-)
-def test_sniff_audio_mime(audio: bytes, content_type: str | None, expected: str) -> None:
-    assert sniff_audio_mime(audio, content_type) == expected
+def _sse_events() -> list[SimpleNamespace]:
+    return [
+        SimpleNamespace(type="chunk", audio=b"\x00\x00" * 8),
+        SimpleNamespace(
+            type="timestamps",
+            word_timestamps=SimpleNamespace(words=["Hello", "there"], start=[0.0, 0.3], end=[0.25, 0.6]),
+        ),
+        SimpleNamespace(type="chunk", audio=b"\x01\x00" * 8),
+        SimpleNamespace(type="done"),
+    ]
 
 
-def _call(name: str, args: dict) -> dict:
-    async def run() -> dict:
+def _tts(args: dict) -> tuple[bool, dict, str]:
+    async def run():
         async with Client(server.mcp) as client:  # type: ignore[arg-type]
-            result = await client.call_tool(name, args)
-        assert not result.is_error, result.content
-        assert result.structured_content is not None
-        return result.structured_content
+            return await client.call_tool("text_to_speech", args)
 
-    return asyncio.run(run())
+    result = asyncio.run(run())
+    text = result.content[0].text if result.content else ""
+    return bool(result.is_error), result.structured_content or {}, text
 
 
+@patch("cartesia_mcp.server._try_create_download_link", return_value="https://files.cartesia.ai/l/abc")
 @patch("cartesia_mcp.mcp_app.client")
-def test_preview_voice_generates_wav_with_word_timestamps(mock_client: MagicMock) -> None:
-    mock_client.tts.generate_sse.return_value = iter(
-        [
-            SimpleNamespace(type="chunk", audio=b"\x00\x00" * 8),
-            SimpleNamespace(
-                type="timestamps",
-                word_timestamps=SimpleNamespace(words=["Hello", "there"], start=[0.0, 0.3], end=[0.25, 0.6]),
-            ),
-            SimpleNamespace(type="chunk", audio=b"\x01\x00" * 8),
-            SimpleNamespace(type="done"),
-        ]
-    )
+def test_word_timestamps_generate_over_sse_and_save(mock_client: MagicMock, _link: MagicMock) -> None:
+    mock_client.tts.generate_sse.return_value = iter(_sse_events())
+    mock_client.post.return_value = {"id": "file_new", "purpose": "tts_generation"}
 
-    result = _call(
-        "preview_voice",
+    is_error, result, text = _tts(
         {
-            "voice_id": "voice_abc",
             "transcript": "Hello there",
-            "sample_rate": 24000,
-            "locale": "en-GB",
-            "normalization": "off",
+            "voice_id": "voice_abc",
+            "output_format": WAV_S16,
+            "language": "es",
             "speed": 1.2,
-            "emotion": "excited",
-            "pronunciation_dict_id": "pdict_1",
-        },
+            "word_timestamps": True,
+        }
     )
 
+    assert not is_error, text
+    mock_client.tts.generate.assert_not_called()
     kwargs = mock_client.tts.generate_sse.call_args.kwargs
     assert kwargs["add_timestamps"] is True
     assert kwargs["output_format"] == {"container": "raw", "encoding": "pcm_s16le", "sample_rate": 24000}
-    assert kwargs["locale"] == "en-GB"
-    assert kwargs["normalization"] == "off"
-    assert kwargs["pronunciation_dict_id"] == "pdict_1"
-    assert kwargs["generation_config"] == {"speed": 1.2, "emotion": "excited"}
-    assert "language" not in kwargs
+    assert kwargs["language"] == "es"
+    assert kwargs["generation_config"] == {"speed": 1.2}
+    assert "save" not in kwargs
 
-    assert result["source"] == "generated"
-    assert result["mime_type"] == "audio/wav"
+    # SSE doesn't save, so the WAV is uploaded as a tts_generation file.
+    upload = mock_client.post.call_args.kwargs
+    assert upload["body"] == {"purpose": "tts_generation"}
+    filename, content = upload["files"]["file"]
+    assert filename == "text_to_speech.wav"
+    with wave.open(io.BytesIO(content)) as clip:
+        assert clip.getframerate() == 24000
+        assert clip.getnframes() == 16
+
+    assert result["file_id"] == "file_new"
+    assert result["download_url"] == "https://files.cartesia.ai/l/abc"
     assert result["words"] == [
         {"word": "Hello", "start": 0.0, "end": 0.25},
         {"word": "there", "start": 0.3, "end": 0.6},
     ]
-    with wave.open(io.BytesIO(base64.b64decode(result["audio_base64"]))) as clip:
-        assert clip.getframerate() == 24000
-        assert clip.getnframes() == 16
 
 
 @patch("cartesia_mcp.mcp_app.client")
-def test_preview_voice_returns_stored_preview_with_transcribed_words(mock_client: MagicMock) -> None:
-    mock_client.voices.get.return_value = SimpleNamespace(
-        preview_file_url="https://api.cartesia.ai/voices/voice_abc/preview", language="en"
+def test_word_timestamps_without_save_writes_raw_pcm_locally(mock_client: MagicMock, tmp_path: Path) -> None:
+    mock_client.tts.generate_sse.return_value = iter(_sse_events())
+    out = tmp_path / "clip.raw"
+
+    is_error, result, text = _tts(
+        {
+            "transcript": "Hello there",
+            "voice_id": "voice_abc",
+            "output_format": {**WAV_S16, "container": "raw"},
+            "word_timestamps": True,
+            "save": False,
+            "output_path": str(out),
+        }
     )
-    mock_client.get.return_value = SimpleNamespace(content=b"ID3audio", headers={"content-type": "audio/mpeg"})
-    mock_client.stt.transcribe.return_value = SimpleNamespace(
-        text=" Hi there. ",
-        words=[SimpleNamespace(word="Hi", start=0.0, end=0.2), SimpleNamespace(word="there.", start=0.25, end=0.6)],
+
+    assert not is_error, text
+    mock_client.post.assert_not_called()
+    assert out.read_bytes() == b"\x00\x00" * 8 + b"\x01\x00" * 8
+    assert [w["word"] for w in result["words"]] == ["Hello", "there"]
+
+
+@patch("cartesia_mcp.mcp_app.client")
+def test_word_timestamps_reject_formats_sse_cannot_make(mock_client: MagicMock) -> None:
+    is_error, _, text = _tts(
+        {
+            "transcript": "Hello",
+            "voice_id": "voice_abc",
+            "output_format": {"container": "mp3", "sample_rate": 44100, "bit_rate": 128000},
+            "word_timestamps": True,
+        }
     )
 
-    result = _call("preview_voice", {"voice_id": "voice_abc"})
-
-    assert mock_client.voices.get.call_args.kwargs["expand"] == ["preview_file_url"]
-    assert mock_client.stt.transcribe.call_args.kwargs["timestamp_granularities"] == ["word"]
-    assert result["source"] == "preview"
-    assert result["mime_type"] == "audio/mpeg"
-    assert base64.b64decode(result["audio_base64"]) == b"ID3audio"
-    assert result["transcript"] == "Hi there."
-    assert [w["word"] for w in result["words"]] == ["Hi", "there."]
+    assert is_error
+    assert "word_timestamps" in text
     mock_client.tts.generate_sse.assert_not_called()
+    mock_client.tts.generate.assert_not_called()
 
 
 @patch("cartesia_mcp.mcp_app.client")
-def test_stored_preview_still_plays_when_transcription_fails(mock_client: MagicMock) -> None:
-    mock_client.voices.get.return_value = SimpleNamespace(preview_file_url="https://x/p.wav", language="en")
-    mock_client.get.return_value = SimpleNamespace(content=b"RIFFaudio", headers={})
-    mock_client.stt.transcribe.side_effect = RuntimeError("stt down")
+def test_sse_error_event_is_a_tool_error(mock_client: MagicMock) -> None:
+    mock_client.tts.generate_sse.return_value = iter(
+        [SimpleNamespace(type="error", message="Model credits limit reached", title="Payment required")]
+    )
 
-    result = _call("preview_voice", {"voice_id": "voice_abc"})
+    is_error, _, text = _tts(
+        {"transcript": "Hello", "voice_id": "voice_abc", "output_format": WAV_S16, "word_timestamps": True}
+    )
 
-    assert result["mime_type"] == "audio/wav"
-    assert result["words"] == []
-    assert "transcript" not in result
-
-
-@patch("cartesia_mcp.mcp_app.client")
-def test_voice_without_stored_preview_is_a_tool_error(mock_client: MagicMock) -> None:
-    mock_client.voices.get.return_value = SimpleNamespace(preview_file_url=None, language="en")
-
-    async def run():
-        async with Client(server.mcp) as client:  # type: ignore[arg-type]
-            return await client.call_tool("preview_voice", {"voice_id": "voice_abc"})
-
-    result = asyncio.run(run())
-    assert result.is_error
-    assert "no stored preview" in result.content[0].text
+    assert is_error
+    assert "credits limit" in text
+    mock_client.post.assert_not_called()
 
 
 @patch("cartesia_mcp.mcp_app.client")
-def test_preview_voice_rejects_long_text(mock_client: MagicMock) -> None:
-    async def run():
-        async with Client(server.mcp) as client:  # type: ignore[arg-type]
-            return await client.call_tool("preview_voice", {"voice_id": "v", "transcript": "x" * 501})
+def test_default_path_is_unchanged(mock_client: MagicMock, tmp_path: Path) -> None:
+    mock_client.tts.generate.return_value = MagicMock(read=lambda: b"audio", headers={})
 
-    assert asyncio.run(run()).is_error
+    is_error, result, text = _tts(
+        {
+            "transcript": "Hello",
+            "voice_id": "voice_abc",
+            "output_format": WAV_S16,
+            "save": False,
+            "output_path": str(tmp_path / "clip.wav"),
+        }
+    )
+
+    assert not is_error, text
     mock_client.tts.generate_sse.assert_not_called()
+    assert result.get("words") is None
