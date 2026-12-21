@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.22.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.21.0...cartesia-mcp-v1.22.0) (2026-12-21)
+
+
+### Features
+
+* allow Truto hosted MCP OAuth callback ([#259](https://github.com/cartesia-ai/cartesia-mcp/issues/259)) ([28593be](https://github.com/cartesia-ai/cartesia-mcp/commit/28593bea7b45190a64c75902c2c56a9a65d2d7a2))
+
 ## [1.21.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.20.0...cartesia-mcp-v1.21.0) (2026-12-20)
 
 
