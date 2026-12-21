@@ -411,9 +411,29 @@ function unlockAudio() {
 
 // ---------- actions ----------
 
+/** Custom text the user wants to hear: the editor while it's open, else the last clip's. */
+function customText() {
+  return (els.editor.hidden ? clips.custom?.transcript : els.editor.value)?.trim() ?? "";
+}
+
+/** True when the custom clip no longer matches the text or language on screen. */
+function customClipStale() {
+  const clip = clips.custom;
+  return !clip || clip.transcript !== customText() || clip.language !== selectedLanguage();
+}
+
 async function onPlay() {
   if (busy || !voiceId) return;
   unlockAudio();
+  // Edited text (or a new language) needs a new clip, not a replay of the old one.
+  if (mode === "custom" && (!els.editor.hidden || customClipStale())) {
+    if (customClipStale()) {
+      await onGenerate();
+      return;
+    }
+    // Same text and language as the clip: close the editor and play it from the start.
+    loadClip(clips.custom);
+  }
   if (loaded && audio.getAttribute("src") === loaded.src) {
     if (audio.paused) await playFrom(audio.ended ? 0 : undefined);
     else audio.pause();
@@ -449,7 +469,7 @@ async function onPlay() {
 async function onGenerate() {
   if (busy) return;
   unlockAudio();
-  const clip = await generate(els.editor.value);
+  const clip = await generate(els.editor.hidden ? customText() : els.editor.value);
   if (!clip) return;
   clips.custom = clip;
   loadClip(clip);
