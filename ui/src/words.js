@@ -213,3 +213,17 @@ export function voiceLocales(v) {
   }
   return [...new Set(tags)];
 }
+
+const PLAYGROUND_VOICES = "https://play.cartesia.ai/voices/";
+
+/**
+ * Playground link that opens the voice with `text` ready to play, e.g.
+ * `https://play.cartesia.ai/voices/<id>?q=<id>&preview_text=Hi+there`.
+ */
+export function shareUrl(voiceId, text) {
+  const id = String(voiceId ?? "");
+  const params = new URLSearchParams({ q: id });
+  const line = String(text ?? "").trim();
+  if (line) params.set("preview_text", line);
+  return `${PLAYGROUND_VOICES}${encodeURIComponent(id)}?${params}`;
+}

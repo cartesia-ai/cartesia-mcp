@@ -84,7 +84,7 @@ Keep this table in sync with `@mcp.tool` registrations in `cartesia_mcp/server.p
 | `text_to_speech` | Convert text to audio; optional `output_path` (local server), speed, volume, emotion, pronunciation dict, and `word_timestamps` (per-word `start`/`end`; needs `wav` or `raw` with `pcm_s16le`). Default `save=true` returns `file_id` and a 24h `download_url`. |
 | `speech_to_text` | Transcribe audio from `file_id` or a server `file_path` (`mode=batch` default, or `mode=stream`) |
 | `list_voices` | List available voices (filter by language, search, gender, etc.) |
-| `get_voice` | Fetch metadata for a voice by ID. MCP Apps clients also show an inline card: Play speaks a sample line or your own text through `text_to_speech`, highlighting each word. |
+| `get_voice` | Fetch metadata for a voice by ID. MCP Apps clients also show an inline card that speaks a sample line or your own text through `text_to_speech`, highlighting each word. The card generates its sample line (one short generation) when it opens, so Play starts at once. |
 | `clone_voice` | Clone a voice from `file_id` or a server `file_path` |
 | `update_voice` | Update a cloned voice's name or description |
 | `delete_voice` | Delete a cloned voice |

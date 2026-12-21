@@ -7,13 +7,13 @@ import {
   localeFlag,
   localeLabel,
   titleCase,
+  shareUrl,
   tokenize,
   voiceLocales,
 } from "./words.js";
 
 const PLAY_PATH = "M8.5 6v12l9.5-6-9.5-6z";
 const PAUSE_PATH = "M7.5 5.5h3v13h-3zm6 0h3v13h-3z";
-const PLAYGROUND_VOICE_URL = "https://play.cartesia.ai/voices/";
 const GENDERS = { masculine: "Male", feminine: "Female", gender_neutral: "Neutral" };
 const COPY_ICON =
   '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.6"/><path d="M10.5 3.2V3a1.5 1.5 0 0 0-1.5-1.5H3A1.5 1.5 0 0 0 1.5 3v6A1.5 1.5 0 0 0 3 10.5h.2"/></svg>';
@@ -286,6 +286,59 @@ function sampleLine() {
   return (SAMPLE_LINES[selectedLanguage()] ?? SAMPLE_LINES.en)(name);
 }
 
+/** One `text_to_speech` call; throws on failure. */
+async function requestClip(transcript, language) {
+  const payload = await callTool("text_to_speech", {
+    transcript,
+    voice_id: voiceId,
+    language,
+    output_format: OUTPUT_FORMAT,
+    word_timestamps: true,
+  });
+  return clipFrom(payload, transcript);
+}
+
+/**
+ * The default line, requested as soon as the card knows the voice. Saving the
+ * clip takes a few seconds, so starting early lets the first Play start at once.
+ * @type {{ key: string, promise: Promise<Clip> } | null}
+ */
+let prefetch = null;
+
+function prefetchDefault() {
+  if (!voiceId) return null;
+  const language = selectedLanguage();
+  const text = sampleLine();
+  const key = `${language}\n${text}`;
+  if (prefetch?.key === key) return prefetch;
+  const promise = requestClip(text, language);
+  prefetch = { key, promise };
+  promise.then(
+    (clip) => {
+      // Show the words as soon as they exist, unless the user moved on.
+      if (prefetch?.key === key && mode === "default" && !loaded) {
+        clips.default = clip;
+        loadClip(clip);
+      }
+    },
+    () => {
+      // Play retries and reports the error; a failed prefetch stays quiet.
+      if (prefetch?.key === key) prefetch = null;
+    },
+  );
+  return prefetch;
+}
+
+/** Before the clip arrives, show the line it will speak. */
+function showPendingLine() {
+  if (mode !== "default" || loaded || !voice) return;
+  els.transcript.classList.remove("placeholder", "playing");
+  els.transcript.textContent = sampleLine();
+  wordEls = [];
+  activeIndex = -1;
+  updateFade();
+}
+
 async function generate(text) {
   const transcript = String(text ?? "").trim();
   if (!transcript) {
@@ -297,14 +350,7 @@ async function generate(text) {
   setBusy(true);
   setPlayState({ loading: true });
   try {
-    const payload = await callTool("text_to_speech", {
-      transcript,
-      voice_id: voiceId,
-      language: selectedLanguage(),
-      output_format: OUTPUT_FORMAT,
-      word_timestamps: true,
-    });
-    return clipFrom(payload, transcript);
+    return await requestClip(transcript, selectedLanguage());
   } catch (err) {
     setNote(err?.message || "Generation failed.", true);
     return null;
@@ -312,6 +358,12 @@ async function generate(text) {
     setBusy(false);
     setPlayState({ playing: !audio.paused });
   }
+}
+
+/** The line the card is showing, so a shared link opens the Playground on the same text. */
+function currentLine() {
+  if (mode === "custom") return (els.editor.hidden ? clips.custom?.transcript : els.editor.value) || "";
+  return loaded?.transcript || sampleLine();
 }
 
 // ---------- actions ----------
@@ -327,9 +379,24 @@ async function onPlay() {
     await onGenerate();
     return;
   }
-  // Generated on first Play, then replayed from the same link.
-  const clip = clips.default || (await generate(sampleLine()));
-  if (!clip) return;
+  let clip = clips.default;
+  if (!clip) {
+    // Usually already prefetched; otherwise this starts (or retries) the request.
+    const pending = prefetchDefault();
+    setNote("");
+    setBusy(true);
+    setPlayState({ loading: true });
+    try {
+      clip = await pending.promise;
+    } catch (err) {
+      setNote(err?.message || "Generation failed.", true);
+      return;
+    } finally {
+      setBusy(false);
+      setPlayState({ playing: !audio.paused });
+    }
+  }
+  if (mode !== "default") return;
   clips.default = clip;
   loadClip(clip);
   await playFrom(0);
@@ -502,6 +569,8 @@ function renderVoice(v) {
 
   renderAttributes(v);
   els.card.setAttribute("aria-busy", "false");
+  showPendingLine();
+  prefetchDefault();
 }
 
 // ---------- events ----------
@@ -527,14 +596,15 @@ els.editor.addEventListener("keydown", (e) => {
 els.modeSelect.addEventListener("change", () => setMode(els.modeSelect.value));
 els.localeSelect.addEventListener("change", () => {
   showLocale();
-  // The sample line follows the language, so the next Play generates it again.
-  if (mode === "default" && clips.default) {
-    clips.default = null;
+  // The sample line follows the language: drop the old clip and fetch the new one.
+  clips.default = null;
+  if (mode === "default") {
     loaded = null;
     audio.pause();
     audio.removeAttribute("src");
-    renderWords();
+    showPendingLine();
   }
+  prefetchDefault();
 });
 
 els.transcript.addEventListener("scroll", updateFade);
@@ -551,7 +621,7 @@ els.transcript.addEventListener("click", (e) => {
 
 els.shareBtn.addEventListener("click", async () => {
   if (!voiceId) return;
-  const url = `${PLAYGROUND_VOICE_URL}${encodeURIComponent(voiceId)}`;
+  const url = shareUrl(voiceId, currentLine());
   toast((await copyText(url)) ? "Link copied" : "Couldn't copy the link");
 });
 

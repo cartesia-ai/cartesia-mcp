@@ -7,6 +7,7 @@ import {
   localeFlag,
   localeLabel,
   proportionalTimings,
+  shareUrl,
   titleCase,
   tokenize,
   voiceLocales,
@@ -110,4 +111,14 @@ test("voice locales come from accents, native first", () => {
   assert.deepEqual(voiceLocales(voice), ["en-US", "es-MX"]);
   assert.deepEqual(voiceLocales({ language: "en", country: "GB", locales: [] }), ["en-GB"]);
   assert.deepEqual(voiceLocales({ language: "fr" }), ["fr"]);
+});
+
+test("share links open the Playground on the same line", () => {
+  const id = "db6b0ed5-d5d3-463d-ae85-518a07d3c2b4";
+  const url = new URL(shareUrl(id, " I have an opening on Thursday at 2:30 PM, or Friday? "));
+  assert.equal(url.origin + url.pathname, `https://play.cartesia.ai/voices/${id}`);
+  assert.equal(url.searchParams.get("q"), id);
+  assert.equal(url.searchParams.get("preview_text"), "I have an opening on Thursday at 2:30 PM, or Friday?");
+  assert.match(url.search, /preview_text=I\+have\+an/);
+  assert.equal(shareUrl(id, ""), `https://play.cartesia.ai/voices/${id}?q=${id}`);
 });
