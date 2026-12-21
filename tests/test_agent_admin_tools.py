@@ -475,6 +475,43 @@ def test_create_agent_calls_sends_destinations_and_variables(api: Api) -> None:
     assert result["calls"][0]["agent_call_id"] == "ac_9"
 
 
+def test_create_agent_calls_sends_config_overrides(api: Api) -> None:
+    api.on(
+        "POST",
+        "/agents/calls",
+        {"calls": [{"number": "+14155550100", "agent_call_id": "ac_9"}]},
+    )
+    overrides = {
+        "initial_message": "Hola",
+        "language": {"primary": "es"},
+        "audio": {"output": {"voice_id": "voice_1"}},
+    }
+
+    agents.create_agent_calls(
+        "agent_1",
+        "pn_1",
+        [{"to_number": "+14155550100", "config_overrides": overrides}],
+    )
+
+    assert _body(api)["outbound_calls"] == [
+        {"to_number": "+14155550100", "config_overrides": overrides}
+    ]
+
+
+def test_only_single_calls_offer_config_overrides() -> None:
+    tools = {tool.name: tool for tool in asyncio.run(server.mcp.list_tools())}
+
+    def item_fields(tool: str, param: str) -> set[str]:
+        schema = tools[tool].input_schema
+        item = schema["properties"][param]["items"]
+        if "$ref" in item:
+            item = schema["$defs"][item["$ref"].rsplit("/", 1)[-1]]
+        return set(item["properties"])
+
+    assert "config_overrides" in item_fields("create_agent_calls", "outbound_calls")
+    assert item_fields("create_call_batch", "recipients") == {"to_number", "dynamic_variables"}
+
+
 def test_cancel_and_delete_agent_call(api: Api) -> None:
     api.on("POST", "/agents/calls/ac_1/cancel", {"cancelled": True})
     api.on("DELETE", "/agents/calls/ac_1", None)
