@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.23.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.22.0...cartesia-mcp-v1.23.0) (2026-12-21)
+
+
+### Features
+
+* allow Lightsage hosted MCP OAuth callback ([#264](https://github.com/cartesia-ai/cartesia-mcp/issues/264)) ([cc19b92](https://github.com/cartesia-ai/cartesia-mcp/commit/cc19b92affffa063d2aaa1c9f4d4c47c5e96604d))
+
 ## [1.22.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.21.0...cartesia-mcp-v1.22.0) (2026-12-21)
 
 
