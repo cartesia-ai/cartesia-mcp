@@ -16,7 +16,7 @@ function scrollToEnd() {
   lastScrollTop = els.viewport.scrollTop;
 }
 
-/** Keeps the newest turn in view until the user scrolls up. */
+/** Keeps the newest turn in view until the user scrolls up, and again once they return to the end. */
 export function followTranscript() {
   setFollowing(true);
   scrollToEnd();
@@ -24,9 +24,11 @@ export function followTranscript() {
 
 els.viewport.addEventListener("scroll", () => {
   const { scrollHeight, scrollTop, clientHeight } = els.viewport;
-  // New text can arrive before an auto-scroll's event, so only scrolling up stops following.
-  if (scrollHeight - scrollTop - clientHeight < END_THRESHOLD_PX) setFollowing(true);
+  const toEnd = scrollHeight - scrollTop - clientHeight;
+  // Shrinking content also moves the view up, but leaves it at the end.
+  if (toEnd <= 1) setFollowing(true);
   else if (scrollTop < lastScrollTop) setFollowing(false);
+  else if (scrollTop > lastScrollTop && toEnd < END_THRESHOLD_PX) setFollowing(true);
   lastScrollTop = scrollTop;
 });
 els.latestBtn.addEventListener("click", () => {

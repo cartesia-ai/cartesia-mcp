@@ -279,6 +279,8 @@ h1 {
   height: 100%;
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* Anchoring would hold the caret in place, dragging the view down as text arrives. */
+  overflow-anchor: none;
   contain: content;
   border: 1px solid transparent;
   outline: none;
@@ -353,7 +355,7 @@ h1 {
   grid-template-columns: minmax(0, auto) minmax(0, 1fr);
   gap: 4px 6px;
   width: fit-content;
-  max-width: 90%;
+  max-width: 80%;
 }
 .turn.user {
   grid-template-columns: minmax(0, 1fr) auto;
