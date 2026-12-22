@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.24.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.23.0...cartesia-mcp-v1.24.0) (2026-12-22)
+
+
+### Features
+
+* allow Elaichi hosted MCP OAuth callback ([#267](https://github.com/cartesia-ai/cartesia-mcp/issues/267)) ([c100e95](https://github.com/cartesia-ai/cartesia-mcp/commit/c100e9502ede039e4f156236fa151b67dc3eab3c))
+
 ## [1.23.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.22.0...cartesia-mcp-v1.23.0) (2026-12-21)
 
 
