@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from importlib import resources
 from typing import Annotated
+from uuid import uuid4
 
 from mcp.server.apps import Apps, ResourceCsp, ResourcePermissions
 from mcp.types import CallToolResult, TextContent
@@ -104,5 +105,7 @@ def draft_preview_result(
         _meta={
             "configOverrides": config_overrides or {},
             "dynamicVariables": dynamic_variables or {},
+            # Without its own ID, Codex hides all but a turn's last card from this tool.
+            "openai/widgetSessionId": str(uuid4()),
         },
     )
