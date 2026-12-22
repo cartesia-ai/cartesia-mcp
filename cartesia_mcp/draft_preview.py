@@ -6,9 +6,10 @@ from importlib import resources
 from typing import Annotated
 from uuid import uuid4
 
+from cartesia.types.agents.session_create_websocket_params import ConfigOverrides
 from mcp.server.apps import Apps, ResourceCsp, ResourcePermissions
 from mcp.types import CallToolResult, TextContent
-from pydantic import Field, JsonValue
+from pydantic import ConfigDict, Field, with_config
 
 from cartesia_mcp.branding import playground_agent_url
 
@@ -36,10 +37,22 @@ AgentId = Annotated[
         description="Managed Agent ID.",
     ),
 ]
+
+
+# Without "forbid", unsupported edits are dropped and the call tests the wrong draft.
+@with_config(ConfigDict(extra="forbid"))
+class PreviewOverrides(ConfigOverrides, total=False):
+    pass
+
+
 Overrides = Annotated[
-    dict[str, JsonValue] | None,
+    PreviewOverrides | None,
     Field(
-        description="Unpublished edits in the Cartesia AgentSessionConfig shape. They affect only the test call."
+        description=(
+            "Unpublished edits that affect only the test call. Only the fields in this schema can be "
+            "previewed. Other settings, such as the model or tools, must be published before they can be "
+            "tested. See https://docs.cartesia.ai/line/integrations/websocket-api#connect-from-a-browser"
+        )
     ),
 ]
 Variables = Annotated[

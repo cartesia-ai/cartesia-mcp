@@ -7,6 +7,7 @@ import re
 from unittest.mock import patch
 
 import httpx
+from cartesia import omit
 from mcp.client import Client
 from mcp.client.extension import advertise
 
@@ -37,10 +38,11 @@ def test_preview_sends_unpublished_edits_without_starting_until_requested(
     client,
 ) -> None:
     client.agents.retrieve.return_value.name = "Parcel House"
-    client.post.return_value = {
-        "url": "wss://api.cartesia.ai/v1/agents/websocket/agent_test",
-        "token": "call-only-token",
-    }
+    create_session = client.agents.sessions.create_websocket
+    create_session.return_value.url = (
+        "wss://api.cartesia.ai/v1/agents/websocket/agent_test"
+    )
+    create_session.return_value.token = "call-only-token"
     overrides = {"initial_message": "This is the unpublished greeting."}
 
     async def run() -> None:
@@ -55,7 +57,7 @@ def test_preview_sends_unpublished_edits_without_starting_until_requested(
                 {"id": "initial_message", "label": "Introduction", "included": True}
             ]
             assert card.meta["configOverrides"] == overrides
-            client.post.assert_not_called()
+            create_session.assert_not_called()
             token = await app.call_tool(
                 "start_agent_draft_preview",
                 {"agent_id": AGENT_ID, "config_overrides": overrides},
@@ -73,5 +75,24 @@ def test_preview_sends_unpublished_edits_without_starting_until_requested(
 
     asyncio.run(run())
     client.agents.retrieve.assert_called_once_with(AGENT_ID)
-    assert client.post.call_args.args == ("/v1/agents/websocket/agent_test/sessions",)
-    assert client.post.call_args.kwargs["body"] == {"config_overrides": overrides}
+    create_session.assert_called_once_with(
+        AGENT_ID, config_overrides=overrides, dynamic_variables=omit
+    )
+
+
+@patch("cartesia_mcp.mcp_app.client")
+def test_preview_rejects_edits_a_test_call_cannot_apply(client) -> None:
+    async def run():
+        async with Client(server.mcp, extensions=[APPS]) as app:
+            return await app.call_tool(
+                "preview_agent_draft",
+                {
+                    "agent_id": AGENT_ID,
+                    "config_overrides": {"audio": {"input": {"keyterms": ["Parcel"]}}},
+                },
+            )
+
+    result = asyncio.run(run())
+    assert result.is_error
+    assert "config_overrides.audio.input" in result.content[0].text
+    client.agents.retrieve.assert_not_called()

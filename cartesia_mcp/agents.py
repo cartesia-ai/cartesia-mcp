@@ -191,18 +191,13 @@ def start_agent_draft_preview(
 ) -> CallToolResult:
     # The platform authenticates the agent against the current MCP caller and
     # validates the overrides. Only its single-use call credential reaches the app.
-    body: dict[str, typing.Any] = {}
-    if config_overrides:
-        body["config_overrides"] = config_overrides
-    if dynamic_variables:
-        body["dynamic_variables"] = dynamic_variables
-    session = _api_client().post(
-        f"/v1/agents/websocket/{agent_id}/sessions",
-        body=body,
-        cast_to=dict[str, typing.Any],
+    session = _api_client().agents.sessions.create_websocket(
+        agent_id,
+        config_overrides=config_overrides or omit,
+        dynamic_variables=dynamic_variables or omit,
     )
-    url = httpx.URL(session["url"]).copy_merge_params(
-        {"access_token": session["token"], "cartesia_version": CARTESIA_VERSION}
+    url = httpx.URL(session.url).copy_merge_params(
+        {"access_token": session.token, "cartesia_version": CARTESIA_VERSION}
     )
     return CallToolResult(
         content=[TextContent(type="text", text="Draft preview call ready.")],
