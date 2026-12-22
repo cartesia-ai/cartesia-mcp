@@ -61,6 +61,8 @@ _HTTPS_REDIRECT_EXACT = frozenset(
         ("api.truto.one", "/connect/cartesiamcp/callback"),
         # Lightsage Agent Experience evals (https://lightsage.com).
         ("app.lightsage.com", "/integrations/callback/mcp"),
+        # Elaichi hosted MCP gateway (https://elaichi.ai).
+        ("auth.elaichi.ai", "/connect/cartesia-mcp/callback"),
         # Antigravity: local app, then Remote Agents.
         ("antigravity.google", "/oauth-callback"),
         ("antigravity.google.com", "/oauth/callback"),

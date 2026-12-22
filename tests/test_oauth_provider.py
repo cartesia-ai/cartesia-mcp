@@ -46,6 +46,7 @@ def _reset_store() -> None:
         ("https://api.viktor.com/api/mcp/callback", True),
         ("https://api.truto.one/connect/cartesiamcp/callback", True),
         ("https://app.lightsage.com/integrations/callback/mcp", True),
+        ("https://auth.elaichi.ai/connect/cartesia-mcp/callback", True),
         ("https://antigravity.google/oauth-callback", True),
         ("https://antigravity.google.com/oauth/callback", True),
         (
