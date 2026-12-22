@@ -64,7 +64,7 @@ def add_draft_preview_resource(apps: Apps) -> None:
         title="Draft preview",
         description="Inline browser call with a Managed Agent draft.",
         csp=ResourceCsp(connect_domains=["wss://api.cartesia.ai"]),
-        permissions=ResourcePermissions(microphone={}),
+        permissions=ResourcePermissions(microphone={}, clipboard_write={}),
         prefers_border=False,
     )
 

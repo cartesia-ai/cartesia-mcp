@@ -7,8 +7,6 @@
   --border: oklch(89.5% 0.008 80.72);
   --boundary: oklch(94.5% 0 0);
   --focus: oklch(70.8% 0 0);
-  --field: white;
-  --field-border: var(--border);
   --primary: oklch(37.1% 0.099 151.4);
   --primary-foreground: oklch(99.7% 0 0);
   --preview: #111010;
@@ -37,8 +35,6 @@
   --border: oklch(100% 0 0 / 10%);
   --boundary: oklch(100% 0 0 / 6%);
   --focus: #78746e;
-  --field: oklch(100% 0 0 / 4.5%);
-  --field-border: oklch(100% 0 0 / 15%);
   --primary: oklch(82.7% 0.086 138.2);
   --primary-foreground: oklch(14.5% 0 0);
   --preview: var(--foreground);
@@ -70,13 +66,10 @@ body {
   /* The host's font, when it shares one. */
   font: 16px/24px var(--font-sans, system-ui), sans-serif;
 }
-button,
-input {
+button {
   border: 1px solid transparent;
   font: inherit;
   outline: none;
-}
-button {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
@@ -89,7 +82,6 @@ button {
   transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
 }
 button:focus-visible,
-input:focus-visible,
 #viewport:focus-visible {
   border-color: var(--focus);
 }
@@ -658,18 +650,6 @@ footer {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-}
-input {
-  width: 100%;
-  min-width: 0;
-  height: 32px;
-  padding: 4px 8px;
-  border-color: var(--field-border);
-  border-radius: 8px;
-  background: var(--field);
-  color: inherit;
-  font-size: 13px;
-  line-height: 18px;
 }
 
 .tooltip {

@@ -23,7 +23,6 @@ function showPreview({ isError, structuredContent, _meta }) {
   els.micAgent.textContent = preview.agentName;
   els.name.textContent = preview.agentName;
   els.name.title = preview.agentName;
-  els.link.value = preview.playgroundUrl;
   if (isFirst) {
     const readSpeech = createSpeechMeter();
     drawOrb(els.orb, preview.agentId, () => readSpeech(callOutput()));
@@ -64,20 +63,17 @@ async function openPlayground() {
 }
 
 async function copyLink() {
+  let label = "Copied";
   try {
     await navigator.clipboard.writeText(preview.playgroundUrl);
   } catch {
-    els.link.hidden = false;
-    els.link.focus({ preventScroll: true });
-    els.link.select();
-    return;
+    label = "Couldn’t copy";
   }
-  els.link.hidden = true;
-  els.copyBtn.textContent = "Copied";
-  els.copied.textContent = "Playground link copied.";
+  els.copyBtn.textContent = label;
+  els.copyStatus.textContent = label;
   setTimeout(() => {
     els.copyBtn.textContent = "Copy link";
-    els.copied.textContent = "";
+    els.copyStatus.textContent = "";
   }, 2000);
 }
 

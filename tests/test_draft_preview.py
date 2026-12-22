@@ -28,6 +28,7 @@ def test_card_is_self_contained_and_can_only_reach_the_call_api() -> None:
     assert card.mime_type == "text/html;profile=mcp-app"
     assert not re.search(r"<script[^>]+src=", card.text)
     assert card.meta["ui"]["permissions"]["microphone"] == {}
+    assert card.meta["ui"]["permissions"]["clipboardWrite"] == {}
     assert card.meta["ui"]["csp"]["connectDomains"] == ["wss://api.cartesia.ai"]
 
 
