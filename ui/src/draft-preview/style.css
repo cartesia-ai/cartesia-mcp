@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   --background: oklch(98.2% 0.001 106.423);
   --foreground: oklch(32.9% 0.011 67.4);
   --card: oklch(99.4% 0.001 106.423);
@@ -27,6 +28,7 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 :root.dark {
+  color-scheme: dark;
   --background: #171715;
   --foreground: oklch(83.5% 0.011 76.6);
   --card: var(--background);

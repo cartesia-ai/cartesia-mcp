@@ -41,6 +41,7 @@ export function startAgentCall({
   let mic;
   let micLevel = 0;
   let muted = false;
+  let hasWorklet = true;
   let socket;
   let ended = false;
 
@@ -80,14 +81,28 @@ export function startAgentCall({
     for (const track of mic?.getAudioTracks() ?? []) track.enabled = !muted;
   }
 
+  function sendChunk(pcm16) {
+    micLevel += (readRms(pcm16) - micLevel) * 0.16;
+    if (socket.readyState !== WebSocket.OPEN) return;
+    socket.send(JSON.stringify({ type: "audio_input", audio: toBase64(pcm16) }));
+  }
+
   function sendMic() {
-    const processor = new AudioWorkletNode(context, "mic-processor");
-    processor.port.onmessage = ({ data }) => {
-      micLevel += (readRms(data) - micLevel) * 0.16;
-      if (socket.readyState !== WebSocket.OPEN) return;
-      socket.send(JSON.stringify({ type: "audio_input", audio: toBase64(data) }));
+    const source = context.createMediaStreamSource(mic);
+    if (hasWorklet) {
+      const processor = new AudioWorkletNode(context, "mic-processor");
+      processor.port.onmessage = ({ data }) => sendChunk(data);
+      source.connect(processor);
+      return;
+    }
+    const processor = context.createScriptProcessor(2048, 1, 1);
+    processor.onaudioprocess = ({ inputBuffer }) => {
+      const samples = inputBuffer.getChannelData(0);
+      sendChunk(Int16Array.from(samples, (sample) => Math.max(-1, Math.min(1, sample)) * 32767));
     };
-    context.createMediaStreamSource(mic).connect(processor);
+    source.connect(processor);
+    // It only runs while connected, and plays silence.
+    processor.connect(context.destination);
   }
 
   function handleMessage(message) {
@@ -122,7 +137,11 @@ export function startAgentCall({
     }
     applyMute();
     const workletUrl = URL.createObjectURL(new Blob([workletSource], { type: "text/javascript" }));
-    await context.audioWorklet.addModule(workletUrl);
+    // Some hosts, such as Antigravity, block the blob: script AudioWorklet needs.
+    // ScriptProcessorNode is deprecated but needs no script, so it's the fallback.
+    await context.audioWorklet.addModule(workletUrl).catch(() => {
+      hasWorklet = false;
+    });
     URL.revokeObjectURL(workletUrl);
 
     const url = await createSession();

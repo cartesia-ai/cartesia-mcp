@@ -10,6 +10,10 @@ const TICK_MS = 50;
 /** Keeps "Speaking" through the natural gaps in speech. */
 const SPEAKING_HOLD_MS = 400;
 
+const CONNECTION_PROBLEM = "Couldn’t connect to the draft.";
+const API_KEY_PROBLEM =
+  "Your Cartesia API key isn’t valid. Update it in your app’s MCP settings.";
+
 let call;
 let muted = false;
 
@@ -112,6 +116,8 @@ export function startCall(agentName, createSession) {
       if (isReady) {
         appendText(transcript.root, "divider detail", `Call ended · ${els.elapsed.textContent}`);
       }
+      els.problem.textContent = CONNECTION_PROBLEM;
+      if (error?.message.includes('"status": 401')) els.problem.textContent = API_KEY_PROBLEM;
       els.problem.hidden = !error;
     },
   });
