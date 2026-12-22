@@ -33,8 +33,10 @@ function render(status, startedAt) {
   els.idleDetail.hidden = !isIdle;
   els.callDetail.hidden = isIdle;
   els.transcript.hidden = isIdle;
-  els.previewBtn.hidden = inCall();
-  els.controls.hidden = !inCall();
+  els.previewBtn.hidden = !isIdle;
+  els.controls.hidden = isIdle;
+  els.liveControls.hidden = !inCall();
+  els.againBtn.hidden = inCall();
   // Setting the same status again would make screen readers repeat it.
   if (els.status.textContent !== status) els.status.textContent = status;
   els.elapsed.textContent = formatTime((Date.now() - startedAt) / 1000);

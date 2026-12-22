@@ -593,11 +593,16 @@ dt:has(+ .type:empty) {
 
 footer {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
-  gap: 28px;
+  /* As tall as the live controls, so the card keeps its height when a call ends. */
+  min-height: 87px;
   padding: 8px 12px;
   border-top: 1px solid var(--boundary);
+}
+.live-controls {
+  display: flex;
+  gap: 28px;
 }
 .control {
   display: flex;

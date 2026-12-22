@@ -52,18 +52,23 @@
           </div>
         </div>
         <footer id="controls" hidden>
-          <span class="control">
-            <button id="muteBtn" type="button" class="round mute" aria-label="Mute" aria-pressed="false">
-              <svg class="on"><use href="#mic" /></svg><svg class="off"><use href="#micMuted" /></svg>
-            </button>
-            <span id="muteCaption" class="detail" aria-hidden="true">Mute</span>
-          </span>
-          <span class="control">
-            <button id="endBtn" type="button" class="round end" aria-label="End call">
-              <svg><use href="#endCall" /></svg>
-            </button>
-            <span class="detail" aria-hidden="true">End</span>
-          </span>
+          <div id="liveControls" class="live-controls">
+            <span class="control">
+              <button id="muteBtn" type="button" class="round mute" aria-label="Mute" aria-pressed="false">
+                <svg class="on"><use href="#mic" /></svg><svg class="off"><use href="#micMuted" /></svg>
+              </button>
+              <span id="muteCaption" class="detail" aria-hidden="true">Mute</span>
+            </span>
+            <span class="control">
+              <button id="endBtn" type="button" class="round end" aria-label="End call">
+                <svg><use href="#endCall" /></svg>
+              </button>
+              <span class="detail" aria-hidden="true">End</span>
+            </span>
+          </div>
+          <button id="againBtn" type="button" class="action">
+            <svg><use href="#headphones" /></svg><span>Preview</span>
+          </button>
         </footer>
       </section>
 

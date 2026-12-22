@@ -89,7 +89,12 @@ function applyTheme() {
 }
 
 addTooltip(els.previewBtn, els.previewTip);
-els.previewBtn.addEventListener("click", () => startCall(preview.agentName, createSession));
+for (const button of [els.previewBtn, els.againBtn]) {
+  button.addEventListener("click", ({ detail: clickCount }) => {
+    // Double-clicking End would land its second click here and start a new call.
+    if (clickCount < 2) startCall(preview.agentName, createSession);
+  });
+}
 els.openBtn.addEventListener("click", openPlayground);
 els.copyBtn.addEventListener("click", copyLink);
 window.addEventListener("pagehide", endCall);
