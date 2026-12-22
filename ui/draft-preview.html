@@ -4,13 +4,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Cartesia Draft Preview</title>
-    <link rel="stylesheet" href="./src/draft-preview.css" />
+    <link rel="stylesheet" href="./src/draft-preview/style.css" />
   </head>
   <body>
     <p id="loading" class="loading" role="status">Loading preview…</p>
     <section id="preview" class="draft-preview" aria-label="Draft preview" hidden>
       <section id="micCard" class="card" aria-label="Microphone access">
-        <header class="with-action">
+        <header>
           <div class="identity">
             <span class="mic-tile"><svg><use href="#mic" /></svg></span>
             <div>
@@ -23,10 +23,10 @@
         <p id="micHelp" class="detail" role="status" hidden></p>
       </section>
 
-      <section id="callCard" class="card" aria-label="Preview" hidden>
-        <header id="callHeader" class="with-action">
+      <section id="callCard" class="card" aria-label="Call" hidden>
+        <header>
           <div class="identity">
-            <canvas id="orb" role="img"></canvas>
+            <canvas id="orb" aria-hidden="true"></canvas>
             <div>
               <h1 id="name"></h1>
               <div id="idleDetail" class="detail">Draft preview</div>
@@ -67,7 +67,7 @@
         </footer>
       </section>
 
-      <p id="problem" class="problem" role="alert" hidden></p>
+      <p id="problem" class="problem" role="alert" hidden>Couldn’t connect to the draft.</p>
       <div class="handoff">
         <div>
           <button id="openBtn" type="button" class="pill open">
@@ -83,6 +83,47 @@
       </div>
     </section>
     <div id="previewTip" class="tooltip" role="tooltip">Talks in your browser, using your microphone</div>
+
+    <template id="turnTemplate">
+      <div class="turn">
+        <span class="speaker detail" aria-hidden="true">
+          <span class="name"></span>
+          <span class="voice"><span></span><span></span><span></span><span></span></span>
+        </span>
+        <span class="meta detail" aria-hidden="true">
+          <span class="time"></span>
+          <span class="latency"><span>·</span><span class="dot"></span><span class="seconds"></span></span>
+          <span class="interrupted">· Interrupted</span>
+          <span class="ignored">· Ignored during introduction</span>
+        </span>
+        <div class="bubble" aria-hidden="true">
+          <span class="dots"><span></span><span></span><span></span></span>
+          <p><span class="words"></span><span class="caret"></span></p>
+        </div>
+        <!-- Screen readers get the finished turn, not each word as it streams. -->
+        <span class="announcement sr-only"></span>
+        <div class="tools"></div>
+      </div>
+    </template>
+    <template id="toolTemplate">
+      <details class="tool">
+        <summary class="detail">
+          <svg class="succeeded-icon"><use href="#check" /></svg>
+          <svg class="failed-icon"><use href="#warning" /></svg>
+          <span class="tool-name"></span>
+          <span class="tool-failed sr-only"></span>
+          <svg class="chevron"><use href="#chevron" /></svg>
+        </summary>
+        <dl class="detail">
+          <dt>Type</dt>
+          <dd class="type"></dd>
+          <dt>Sent</dt>
+          <dd class="sent"></dd>
+          <dt class="result-label">Got back</dt>
+          <dd class="result"></dd>
+        </dl>
+      </details>
+    </template>
 
     <svg class="sprite" aria-hidden="true">
       <symbol id="mic" viewBox="9 9 38 38">
@@ -115,6 +156,6 @@
         <path fill="currentColor" fill-rule="evenodd" d="M3.515 3.515a12 12 0 1 1 16.97 16.97 12 12 0 0 1-16.97-16.97M10.5 13V6h3v7zm0 5v-3h3v3z" />
       </symbol>
     </svg>
-    <script type="module" src="./src/draft-preview.js"></script>
+    <script type="module" src="./src/draft-preview/index.js"></script>
   </body>
 </html>

@@ -26,7 +26,6 @@
   --user-voice: #227a38;
   --latency-ok: oklch(69.6% 0.17 162.48);
   --latency-slow: oklch(76.9% 0.188 70.08);
-  --text-sm: 13px/18px;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 :root.dark {
@@ -116,6 +115,7 @@ svg {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+  user-select: none;
 }
 .loading {
   padding: 16px;
@@ -146,7 +146,7 @@ svg {
 header {
   padding: 9px 12px;
 }
-header.with-action {
+header:has(> .action:not([hidden])) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -155,7 +155,7 @@ header.with-action {
   padding: 12px 16px;
 }
 @container (max-width: 315px) {
-  header.with-action {
+  header:has(> .action:not([hidden])) {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -259,9 +259,6 @@ h1 {
 .pill.latest {
   border-color: var(--border);
 }
-.pill:focus-visible {
-  border-color: var(--focus);
-}
 
 .transcript {
   height: 264px;
@@ -330,6 +327,10 @@ h1 {
   transition-duration: 0.4s;
   transition-timing-function: cubic-bezier(0.7, 0, 0.84, 0);
 }
+.call,
+.tools {
+  display: contents;
+}
 .empty {
   margin: auto;
   padding-block: 24px;
@@ -340,6 +341,11 @@ h1 {
   align-items: center;
   gap: 10px;
   padding-block: 4px;
+}
+/* Between calls, a divider replaces the note that nobody spoke. */
+.call:last-child > .divider,
+.call:not(:last-child) > .empty {
+  display: none;
 }
 .divider::before,
 .divider::after {
@@ -361,7 +367,8 @@ h1 {
   grid-template-columns: minmax(0, 1fr) auto;
   margin-left: auto;
 }
-.turn > * {
+.turn > *,
+.tool {
   grid-column: 1 / -1;
 }
 .speaker,
@@ -386,21 +393,39 @@ h1 {
   flex-direction: row-reverse;
   justify-self: end;
 }
-.speaker > :first-child,
+.name,
 .tool-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .latency {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.dot {
   width: 4px;
   height: 4px;
   border-radius: 50%;
+  background: var(--destructive);
+}
+[data-rating="good"] .dot {
+  background: var(--latency-ok);
+}
+[data-rating="slow"] .dot {
+  background: var(--latency-slow);
 }
 .bubble {
   padding: 9px 16px;
   border-radius: 20px;
   background: var(--muted);
+}
+.turn:not([data-state="waiting"]) .dots,
+.turn[data-state="waiting"] p,
+.turn[data-state="silent"] .bubble,
+.turn[data-state="said"] .caret {
+  display: none;
 }
 .turn.user .bubble {
   background: var(--user-bubble);
@@ -516,8 +541,12 @@ h1 {
   height: 14px;
   color: var(--success);
 }
-.tool.failed svg {
+.tool .failed-icon {
   color: var(--destructive);
+}
+.tool.failed .succeeded-icon,
+.tool:not(.failed) .failed-icon {
+  display: none;
 }
 .tool .chevron {
   width: 12px;
@@ -529,7 +558,8 @@ h1 {
   transform: rotate(180deg);
 }
 .tool-name,
-.tool dd.mono {
+.sent,
+.result {
   font-family: ui-monospace, monospace;
 }
 .tool dl {
@@ -545,10 +575,16 @@ h1 {
   background: var(--card);
   color: var(--foreground);
 }
+/* Not every agent reports a tool's type. */
+.type:empty,
+dt:has(+ .type:empty) {
+  display: none;
+}
 .tool dt {
   color: color-mix(in oklab, var(--muted-foreground) 75%, transparent);
 }
-.tool dd.mono {
+.sent,
+.result {
   max-height: 256px;
   overflow: auto;
   overflow-wrap: break-word;
