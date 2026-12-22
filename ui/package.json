@@ -2,12 +2,12 @@
   "name": "cartesia-mcp-tts-player",
   "private": true,
   "type": "module",
-  "description": "Source for the inline text_to_speech player (MCP App). `npm run build` writes ../cartesia_mcp/static/tts-player.html.",
+  "description": "Source for the inline MCP Apps (text_to_speech player and Draft Preview). `npm run build` writes them to ../cartesia_mcp/static/.",
   "engines": {
     "node": "26.x"
   },
   "scripts": {
-    "build": "vite build",
+    "build": "vite build && vite build --mode draft-preview",
     "test": "node --test \"src/**/*.test.js\""
   },
   "dependencies": {

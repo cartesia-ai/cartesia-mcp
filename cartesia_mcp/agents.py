@@ -3,6 +3,7 @@
 import typing
 from pathlib import Path
 
+import httpx
 from cartesia import omit
 from cartesia.types.agent_create_params import Config as AgentCreateConfig
 from cartesia.types.agent_update_params import Config as AgentUpdateConfig
@@ -23,6 +24,7 @@ from mcp.types import CallToolResult, TextContent
 from pydantic import Field
 
 from cartesia_mcp import extra_api
+from cartesia_mcp.api_version import CARTESIA_VERSION
 from cartesia_mcp.branding import (
     PLAYGROUND_URL,
     playground_agent_url,
@@ -199,9 +201,12 @@ def start_agent_draft_preview(
         body=body,
         cast_to=dict[str, typing.Any],
     )
+    url = httpx.URL(session["url"]).copy_merge_params(
+        {"access_token": session["token"], "cartesia_version": CARTESIA_VERSION}
+    )
     return CallToolResult(
         content=[TextContent(type="text", text="Draft preview call ready.")],
-        _meta={"session": {"url": session["url"], "token": session["token"]}},
+        _meta={"session": {"url": str(url)}},
     )
 
 

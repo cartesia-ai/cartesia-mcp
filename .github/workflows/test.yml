@@ -71,7 +71,7 @@ jobs:
       - name: Unit tests
         run: npm test
 
-      - name: Build player bundle
+      - name: Build bundles
         run: npm run build
 
       # Dual light/dark theming must survive the Vite/Lightning CSS minify step.
@@ -86,8 +86,8 @@ jobs:
       # The built HTML is what ships in the wheel, so it must match the source.
       - name: Check committed bundle is up to date
         run: |
-          git diff --exit-code -- ../cartesia_mcp/static/tts-player.html || {
-            echo "::error::Run 'npm run build' in ui/ and commit cartesia_mcp/static/tts-player.html"
+          git diff --exit-code -- ../cartesia_mcp/static/ || {
+            echo "::error::Run 'npm run build' in ui/ and commit cartesia_mcp/static/"
             exit 1
           }
 

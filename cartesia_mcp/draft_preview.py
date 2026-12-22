@@ -1,20 +1,17 @@
-"""Serve the Draft Preview UI from the same deployment that builds Playground."""
+"""Inline MCP App that previews a Managed Agent draft with a browser call."""
 
 from __future__ import annotations
 
+from importlib import resources
 from typing import Annotated
 
-import httpx
-from mcp.server.apps import APP_MIME_TYPE, Apps, ResourceCsp, ResourcePermissions
-from mcp.server.mcpserver.resources import FunctionResource
+from mcp.server.apps import Apps, ResourceCsp, ResourcePermissions
 from mcp.types import CallToolResult, TextContent
 from pydantic import Field, JsonValue
 
-from cartesia_mcp.branding import PLAYGROUND_URL, playground_agent_url
+from cartesia_mcp.branding import playground_agent_url
 
-DRAFT_PREVIEW_URI = "ui://cartesia/draft-preview-v1.html"
-_BUNDLE_URL = f"{PLAYGROUND_URL}/mcp/draft-preview-v1/index.html"
-_MAX_BUNDLE_BYTES = 4 * 1024 * 1024
+DRAFT_PREVIEW_URI = "ui://cartesia/draft-preview.html"
 _PREVIEW_LABELS = {
     "initial_message": "Introduction",
     "initial_message_interruptions": "Introduction interruptions",
@@ -50,48 +47,25 @@ Variables = Annotated[
 ]
 
 
-async def load_draft_preview_html() -> str:
-    # Fixed first-party origin and versioned path. Credentials and cookies stay
-    # on the MCP server. A new resource read follows the live Playground build.
-    async with httpx.AsyncClient(timeout=5.0) as client:
-        async with client.stream(
-            "GET", _BUNDLE_URL, headers={"Accept": "text/html"}
-        ) as response:
-            response.raise_for_status()
-            if not response.headers.get("content-type", "").startswith("text/html"):
-                raise RuntimeError(
-                    "Playground returned an invalid Draft Preview resource"
-                )
-            body = bytearray()
-            async for chunk in response.aiter_bytes():
-                body.extend(chunk)
-                if len(body) > _MAX_BUNDLE_BYTES:
-                    raise RuntimeError("Draft Preview resource exceeds its size limit")
-    if b'<meta name="cartesia-mcp-app" content="draft-preview-v1"' not in body:
-        raise RuntimeError("Playground returned an unexpected Draft Preview resource")
-    return body.decode("utf-8")
+def load_draft_preview_html() -> str:
+    """Return the bundled card HTML from package data."""
+    return (
+        resources.files("cartesia_mcp")
+        .joinpath("static/draft-preview.html")
+        .read_text(encoding="utf-8")
+    )
 
 
 def add_draft_preview_resource(apps: Apps) -> None:
-    apps.add_resource(
-        FunctionResource(
-            uri=DRAFT_PREVIEW_URI,
-            name="cartesia-draft-preview",
-            title="Draft preview",
-            mime_type=APP_MIME_TYPE,
-            fn=load_draft_preview_html,
-            meta={
-                "ui": {
-                    "csp": ResourceCsp(
-                        connect_domains=["wss://api.cartesia.ai"]
-                    ).model_dump(by_alias=True, exclude_none=True),
-                    "permissions": ResourcePermissions(microphone={}).model_dump(
-                        by_alias=True, exclude_none=True
-                    ),
-                    "prefersBorder": False,
-                }
-            },
-        )
+    apps.add_html_resource(
+        DRAFT_PREVIEW_URI,
+        load_draft_preview_html(),
+        name="cartesia-draft-preview",
+        title="Draft preview",
+        description="Inline browser call with a Managed Agent draft.",
+        csp=ResourceCsp(connect_domains=["wss://api.cartesia.ai"]),
+        permissions=ResourcePermissions(microphone={}),
+        prefers_border=False,
     )
 
 

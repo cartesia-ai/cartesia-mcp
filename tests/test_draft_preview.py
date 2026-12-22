@@ -1,8 +1,9 @@
-"""Keep the MCP card on the current Playground bundle and its calls account-scoped."""
+"""MCP App binding for Draft Preview, and its account-scoped calls."""
 
 from __future__ import annotations
 
 import asyncio
+import re
 from unittest.mock import patch
 
 import httpx
@@ -10,6 +11,7 @@ from mcp.client import Client
 from mcp.client.extension import advertise
 
 from cartesia_mcp import draft_preview, server
+from cartesia_mcp.api_version import CARTESIA_VERSION
 
 APPS = advertise(
     "io.modelcontextprotocol/ui", {"mimeTypes": ["text/html;profile=mcp-app"]}
@@ -17,44 +19,16 @@ APPS = advertise(
 AGENT_ID = "agent_test"
 
 
-def test_resource_read_loads_the_latest_playground_bundle() -> None:
-    marker = '<meta name="cartesia-mcp-app" content="draft-preview-v1">'
-    reads = iter(["First deployment", "Second deployment"])
-
-    def respond(request: httpx.Request) -> httpx.Response:
-        assert (
-            str(request.url)
-            == "https://play.cartesia.ai/mcp/draft-preview-v1/index.html"
-        )
-        assert "authorization" not in request.headers
-        return httpx.Response(
-            200,
-            text=f"{marker}<p>{next(reads)}</p>",
-            headers={"Content-Type": "text/html"},
-        )
-
-    async def read_twice() -> list[str | bytes]:
+def test_card_is_self_contained_and_can_only_reach_the_call_api() -> None:
+    async def read():
         async with Client(server.mcp, extensions=[APPS]) as client:
-            results = []
-            for _ in range(2):
-                result = await client.read_resource(draft_preview.DRAFT_PREVIEW_URI)
-                item = result.contents[0]
-                assert item.mime_type == "text/html;profile=mcp-app"
-                assert item.meta is not None
-                assert item.meta["ui"]["permissions"]["microphone"] == {}
-                results.append(item.text)
-            return results
+            return (await client.read_resource(draft_preview.DRAFT_PREVIEW_URI)).contents[0]
 
-    with patch(
-        "cartesia_mcp.draft_preview.httpx.AsyncClient",
-        side_effect=lambda **_: real_client(transport=httpx.MockTransport(respond)),
-    ):
-        first, second = asyncio.run(read_twice())
-    assert first == f"{marker}<p>First deployment</p>"
-    assert second == f"{marker}<p>Second deployment</p>"
-
-
-real_client = httpx.AsyncClient
+    card = asyncio.run(read())
+    assert card.mime_type == "text/html;profile=mcp-app"
+    assert not re.search(r"<script[^>]+src=", card.text)
+    assert card.meta["ui"]["permissions"]["microphone"] == {}
+    assert card.meta["ui"]["csp"]["connectDomains"] == ["wss://api.cartesia.ai"]
 
 
 @patch("cartesia_mcp.mcp_app.client")
@@ -86,7 +60,13 @@ def test_preview_sends_unpublished_edits_without_starting_until_requested(
                 {"agent_id": AGENT_ID, "config_overrides": overrides},
             )
             assert not token.is_error
-            assert token.meta["session"]["token"] == "call-only-token"
+            url = httpx.URL(token.meta["session"]["url"])
+            assert (url.host, url.path) == (
+                "api.cartesia.ai",
+                "/v1/agents/websocket/agent_test",
+            )
+            assert url.params["access_token"] == "call-only-token"
+            assert url.params["cartesia_version"] == CARTESIA_VERSION
             assert "call-only-token" not in str(token.content)
             assert token.structured_content is None
 
