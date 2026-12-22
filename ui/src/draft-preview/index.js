@@ -2,7 +2,7 @@ import { App, applyHostStyleVariables } from "@modelcontextprotocol/ext-apps/app
 
 import { callOutput, endCall, inCall, startCall } from "./call-card.js";
 import { els } from "./dom.js";
-import { watchMicPermission } from "./microphone.js";
+import { micIsAllowed, requestMic, watchMicPermission } from "./microphone.js";
 import { drawOrb } from "./orb.js";
 import { createSpeechMeter } from "./speech-meter.js";
 import { addTooltip } from "./tooltip.js";
@@ -86,9 +86,10 @@ function applyTheme() {
 
 addTooltip(els.previewBtn, els.previewTip);
 for (const button of [els.previewBtn, els.againBtn]) {
-  button.addEventListener("click", ({ detail: clickCount }) => {
+  button.addEventListener("click", async ({ detail: clickCount }) => {
     // Double-clicking End would land its second click here and start a new call.
-    if (clickCount < 2) startCall(preview.agentName, createSession);
+    if (clickCount > 1) return;
+    if (micIsAllowed() || (await requestMic())) startCall(preview.agentName, createSession);
   });
 }
 els.openBtn.addEventListener("click", openPlayground);

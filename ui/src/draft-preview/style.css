@@ -411,6 +411,7 @@ h1 {
   background: var(--latency-slow);
 }
 .bubble {
+  justify-self: start;
   padding: 9px 16px;
   border-radius: 20px;
   background: var(--muted);
@@ -422,6 +423,7 @@ h1 {
   display: none;
 }
 .turn.user .bubble {
+  justify-self: end;
   background: var(--user-bubble);
 }
 .bubble p {
@@ -656,6 +658,9 @@ footer {
 
 .tooltip {
   position: absolute;
+  /* Without a position, it sits below the card and makes the frame scroll. */
+  top: 0;
+  left: 0;
   width: max-content;
   max-width: 320px;
   padding: 6px 12px;

@@ -9,7 +9,7 @@
   <body>
     <p id="loading" class="loading" role="status">Loading preview…</p>
     <section id="preview" class="draft-preview" aria-label="Draft preview" hidden>
-      <section id="micCard" class="card" aria-label="Microphone access">
+      <section id="micCard" class="card" aria-label="Microphone access" hidden>
         <header>
           <div class="identity">
             <span class="mic-tile"><svg><use href="#mic" /></svg></span>
@@ -18,12 +18,12 @@
               <div id="micAgent" class="detail"></div>
             </div>
           </div>
-          <button id="micBtn" type="button" class="action primary">Enable microphone</button>
+          <button id="micBtn" type="button" class="action primary"></button>
         </header>
         <p id="micHelp" class="detail" role="status" hidden></p>
       </section>
 
-      <section id="callCard" class="card" aria-label="Call" hidden>
+      <section id="callCard" class="card" aria-label="Call">
         <header>
           <div class="identity">
             <canvas id="orb" aria-hidden="true"></canvas>

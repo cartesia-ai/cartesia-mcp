@@ -5,11 +5,10 @@ if (/mac/i.test(navigator.userAgent)) {
   systemSettings = "System Settings › Privacy & Security › Microphone";
 }
 
-/** What the microphone card shows. The call card replaces it once access is granted. */
+/** What the microphone card shows. It replaces the call card, except when "ready". */
 const STATES = {
-  ask: { button: "Enable microphone" },
-  waiting: { button: "Waiting…" },
-  granted: {},
+  ready: {},
+  waiting: { help: "Allow microphone access to start talking.", button: "Waiting…" },
   blocked: { help: "Microphone access is unavailable in this chat." },
   denied: {
     title: "Microphone blocked",
@@ -21,14 +20,14 @@ const STATES = {
   unavailable: { help: "Try again in a moment.", button: "Check microphone" },
 };
 
-let state = "ask";
+let state = "ready";
 let permission;
 
 function show(next) {
   state = next;
   const { title = "Microphone access", help = "", button = "" } = STATES[state];
-  els.micCard.hidden = state === "granted";
-  els.callCard.hidden = state !== "granted";
+  els.micCard.hidden = state === "ready";
+  els.callCard.hidden = state !== "ready";
   els.micTitle.textContent = title;
   els.micHelp.textContent = help;
   els.micHelp.hidden = !help;
@@ -60,16 +59,20 @@ export function showMicError({ name, message }) {
   else show("unavailable");
 }
 
-async function requestMic() {
-  if (micIsBlocked()) return;
+export const micIsAllowed = () => permission?.state === "granted";
+
+/** Asks for the microphone, and says whether it can be used. */
+export async function requestMic() {
+  if (micIsBlocked()) return false;
   show("waiting");
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     for (const track of stream.getTracks()) track.stop();
-    show("granted");
-    els.previewBtn.focus({ preventScroll: true });
+    show("ready");
+    return true;
   } catch (error) {
     showMicError(error);
+    return false;
   }
 }
 
@@ -80,10 +83,12 @@ export async function watchMicPermission(inCall) {
   permission = await navigator.permissions?.query({ name: "microphone" }).catch(() => undefined);
   const update = () => {
     if (inCall() || micIsBlocked()) return;
-    if (state === "denied") show("ask");
+    if (state === "denied") show("ready");
   };
   update();
   permission?.addEventListener("change", update);
 }
 
-els.micBtn.addEventListener("click", requestMic);
+els.micBtn.addEventListener("click", async () => {
+  if (await requestMic()) els.previewBtn.focus({ preventScroll: true });
+});

@@ -30,7 +30,7 @@ export function startAgentCall({
   onMicError,
   onEnd,
 }) {
-  // Created inside the click, or the browser keeps it suspended.
+  // Only runs once the user has clicked in the card; before that the browser suspends it.
   const context = new AudioContext({ sampleRate: SAMPLE_RATE });
   // Taps what is audible, since audio can arrive well before it plays.
   const output = context.createAnalyser();
