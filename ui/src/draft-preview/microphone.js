@@ -11,8 +11,7 @@ const STATES = {
   waiting: { help: "Allow microphone access to start talking.", button: "Waiting…" },
   blocked: { help: "Microphone access is unavailable in this chat." },
   denied: {
-    title: "Microphone blocked",
-    help: "Open microphone permissions in your app or browser settings and allow access. Then ask to call again.",
+    help: "Microphone blocked. Open microphone permissions in your app or browser settings and allow access. Then ask to call again.",
   },
   missing: { help: "Connect a microphone and try again.", button: "Check microphone" },
   system: { help: `Allow your browser in ${systemSettings}.`, button: "Check microphone" },
@@ -25,12 +24,10 @@ let permission;
 
 function show(next) {
   state = next;
-  const { title = "Microphone access", help = "", button = "" } = STATES[state];
+  const { help = "", button = "" } = STATES[state];
   els.micCard.hidden = state === "ready";
   els.callCard.hidden = state !== "ready";
-  els.micTitle.textContent = title;
   els.micHelp.textContent = help;
-  els.micHelp.hidden = !help;
   els.micBtn.textContent = button;
   els.micBtn.hidden = !button;
   els.micBtn.disabled = state === "waiting";

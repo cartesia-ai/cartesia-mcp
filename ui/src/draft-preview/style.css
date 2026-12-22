@@ -192,9 +192,6 @@ h1 {
   width: 16px;
   height: 16px;
 }
-#micHelp {
-  padding: 0 12px 10px;
-}
 .action {
   justify-self: end;
   gap: 6px;
@@ -352,14 +349,11 @@ h1 {
 .turn {
   display: grid;
   flex-shrink: 0;
-  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  grid-template-columns: minmax(0, auto) 1fr;
   gap: 4px 6px;
-  width: fit-content;
-  max-width: 80%;
 }
 .turn.user {
   grid-template-columns: minmax(0, 1fr) auto;
-  margin-left: auto;
 }
 .turn > *,
 .tool {
@@ -368,18 +362,18 @@ h1 {
 .speaker,
 .meta {
   display: flex;
-  min-width: 0;
   align-items: center;
   grid-row: 1;
 }
 .speaker {
+  min-width: 0;
   grid-column: 1;
   gap: 8px;
 }
 .meta {
-  flex-wrap: wrap;
   grid-column: 2;
   gap: 6px;
+  white-space: nowrap;
   color: color-mix(in oklab, var(--muted-foreground) 75%, transparent);
   font-variant-numeric: tabular-nums;
 }
@@ -412,6 +406,7 @@ h1 {
 }
 .bubble {
   justify-self: start;
+  max-width: 80%;
   padding: 9px 16px;
   border-radius: 20px;
   background: var(--muted);
@@ -563,7 +558,7 @@ h1 {
   grid-template-columns: auto minmax(0, 1fr);
   gap: 6px 12px;
   width: fit-content;
-  max-width: 84%;
+  max-width: 80%;
   margin-top: 6px;
   padding: 10px 14px;
   border: 1px solid var(--boundary);
