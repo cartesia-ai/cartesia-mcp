@@ -31,15 +31,15 @@ def test_api_status_error_is_counted_with_status_and_code(monkeypatch):
     assert seen == [("list_voices", 402, "insufficient_credits")]
 
 
-def test_401_forgets_hosted_credential_and_asks_to_reconnect(monkeypatch):
-    seen: list[bool] = []
+@pytest.mark.parametrize("bearer", ["oauth-token", None])
+def test_401_asks_oauth_clients_to_reconnect(monkeypatch, bearer):
     monkeypatch.setattr(
         "cartesia_mcp.mcpserver.report_upstream_error",
         lambda *_args, **_kwargs: None,
     )
     monkeypatch.setattr(
-        "cartesia_mcp.credential_lifecycle.forget_hosted_session_client_credential",
-        lambda: seen.append(True) or True,
+        "cartesia_mcp.mcpserver.get_mcp_oauth_bearer",
+        lambda: bearer,
     )
 
     def list_voices():
@@ -47,8 +47,7 @@ def test_401_forgets_hosted_credential_and_asks_to_reconnect(monkeypatch):
 
     with pytest.raises(ToolError) as exc_info:
         _api_errors_as_tool_errors(list_voices)()
-    assert seen == [True]
-    assert "reconnect Cartesia MCP" in str(exc_info.value)
+    assert ("reconnect Cartesia MCP" in str(exc_info.value)) == (bearer is not None)
 
 
 def test_connection_error_is_counted_without_status(monkeypatch):

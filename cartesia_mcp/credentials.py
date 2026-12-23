@@ -33,6 +33,17 @@ def set_hosted_admin_credential(admin_credential: str | None) -> None:
     _hosted_admin_credential.set(admin_credential)
 
 
+def get_mcp_oauth_bearer() -> str | None:
+    """Return the opaque OAuth bearer for this hosted session, if present."""
+    try:
+        from mcp.server.auth.middleware.auth_context import get_access_token
+    except ImportError:
+        return None
+    access = get_access_token()
+    bearer = (access.claims or {}).get("mcp_access_token") if access else None
+    return bearer if isinstance(bearer, str) and bearer else None
+
+
 def resolve_api_credential() -> str:
     try:
         from mcp.server.auth.middleware.auth_context import get_access_token

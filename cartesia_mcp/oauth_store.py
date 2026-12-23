@@ -598,12 +598,6 @@ class OAuthStore:
     def has_client_credential(self, owner_id: str, client_id: str) -> bool:
         return self.get_client_credential(owner_id, client_id) is not None
 
-    def forget_client_credential(self, owner_id: str, client_id: str) -> None:
-        """Drop a remembered Cartesia bearer so the next reconnect mints a new key."""
-        if not owner_id or not client_id:
-            return
-        self._backend.delete(self._client_credential_key(owner_id, client_id))
-
     def remember_completed_session(
         self,
         session_id: str,

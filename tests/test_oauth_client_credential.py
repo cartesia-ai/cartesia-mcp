@@ -2,6 +2,9 @@
 
 from urllib.parse import parse_qs, urlparse
 
+import httpx
+import pytest
+from cartesia import APIConnectionError, APIStatusError
 from mcp.server.auth.provider import AuthorizationParams
 from mcp.shared.auth import OAuthClientInformationFull
 from pydantic import AnyUrl
@@ -190,13 +193,20 @@ def test_reuse_attaches_the_stored_bearer_for_the_same_client(monkeypatch):
     assert missing.json()["error"] == "credential_not_found"
 
 
-def test_reuse_forgets_invalid_stored_credential(monkeypatch):
+@pytest.mark.parametrize("status", [401, 403, 429, 500, None])
+def test_reuse_remints_only_on_confirmed_401(monkeypatch, status):
     _reset_store()
     monkeypatch.setenv("MCP_INTERNAL_SECRET", "test-secret")
-    monkeypatch.setattr(
-        "cartesia_mcp.credential_lifecycle.validate_reusable_cartesia_credential",
-        lambda _cred: False,
-    )
+
+    def fail_whoami(_client):
+        request = httpx.Request("GET", "https://api.test/whoami")
+        if status is None:
+            raise APIConnectionError(request=request)
+        raise APIStatusError(
+            "error", response=httpx.Response(status, request=request), body={}
+        )
+
+    monkeypatch.setattr("cartesia_mcp.credential_lifecycle.get_whoami", fail_whoami)
     _register("cursor-client", "Cursor")
     http = _client()
 
@@ -229,9 +239,30 @@ def test_reuse_forgets_invalid_stored_credential(monkeypatch):
             "completing_user_id": USER_ID,
         },
     )
+    # Never delete a cached credential on validation failure, including a 401.
+    assert oauth_store.get_client_credential(OWNER_ID, "cursor-client") == BEARER
+    if status != 401:
+        assert invalid.status_code == 503
+        assert invalid.json()["error"] == "credential_validation_unavailable"
+        return
+
     assert invalid.status_code == 404
-    assert invalid.json()["error"] == "credential_invalid"
-    assert not oauth_store.has_client_credential(OWNER_ID, "cursor-client")
+    assert invalid.json()["error"] == "credential_not_found"
+    # Product already retries this code with a freshly issued bearer.
+    replacement = "sk_car_replacement"
+    retried = http.post(
+        "/internal/oauth/complete",
+        headers=_auth_headers(),
+        json={
+            "session_id": second_id,
+            "connect_token": second_token,
+            "cartesia_credential": replacement,
+            "completing_owner_id": OWNER_ID,
+            "completing_user_id": USER_ID,
+        },
+    )
+    assert retried.status_code == 200
+    assert oauth_store.get_client_credential(OWNER_ID, "cursor-client") == replacement
 
 
 def test_complete_rejects_reuse_combined_with_a_new_bearer(monkeypatch):

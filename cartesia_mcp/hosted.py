@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hmac
 import json
 import logging
@@ -283,25 +284,26 @@ async def oauth_internal_complete(request: Request) -> Response:
         )
         if not cartesia_credential:
             return JSONResponse({"error": "credential_not_found"}, status_code=404)
-        from cartesia import APIConnectionError
+        from cartesia import APIConnectionError, APIStatusError
 
         from cartesia_mcp.credential_lifecycle import (
             validate_reusable_cartesia_credential,
         )
 
         try:
-            reusable = validate_reusable_cartesia_credential(cartesia_credential)
-        except APIConnectionError:
+            reusable = await asyncio.to_thread(
+                validate_reusable_cartesia_credential, cartesia_credential
+            )
+        except (APIConnectionError, APIStatusError):
             return JSONResponse(
                 {"error": "credential_validation_unavailable"},
                 status_code=503,
             )
         if not reusable:
-            oauth_store.forget_client_credential(
-                completing_owner_id,
-                pending_for_client.client_id,
-            )
-            return JSONResponse({"error": "credential_invalid"}, status_code=404)
+            # Use the existing product remint contract. Do not delete the cached
+            # value: another reconnect may already have replaced it. Successful
+            # completion with a new credential overwrites it below.
+            return JSONResponse({"error": "credential_not_found"}, status_code=404)
 
     try:
         pending = oauth_store.attach_credential(

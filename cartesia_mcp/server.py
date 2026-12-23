@@ -6,7 +6,6 @@ import argparse
 import json
 import logging
 import os
-import re
 import typing
 from pathlib import Path
 
@@ -46,6 +45,7 @@ from cartesia_mcp.client_headers import get_package_version
 from cartesia_mcp.clients import get_admin_client
 from cartesia_mcp.constants import DEFAULT_MODEL_ID
 from cartesia_mcp.credentials import (
+    get_mcp_oauth_bearer,
     resolve_admin_api_credential,
     resolve_api_credential,
 )
@@ -739,16 +739,8 @@ _UNKNOWN_FEEDBACK_KEY_ID = "00000000-0000-0000-0000-000000000000"
 
 def _oauth_session_owner_id() -> str | None:
     """Clerk org/user id stored on the MCP OAuth access token, if any."""
-    try:
-        from mcp.server.auth.middleware.auth_context import get_access_token
-    except ImportError:
-        return None
-    access = get_access_token()
-    if access is None:
-        return None
-    claims = access.claims or {}
-    mcp_bearer = claims.get("mcp_access_token")
-    if not isinstance(mcp_bearer, str) or not mcp_bearer:
+    mcp_bearer = get_mcp_oauth_bearer()
+    if mcp_bearer is None:
         return None
     from cartesia_mcp.oauth_store import oauth_store
 
@@ -758,39 +750,17 @@ def _oauth_session_owner_id() -> str | None:
     return stored.owner_id
 
 
-# Redact API keys / UUIDs from feedback logs (same idea as the product ingest route).
-_FEEDBACK_SECRET_RE = re.compile(
-    r"[sp]k_car_(?:[a-z]+_)?[a-z0-9]{16,}(?:\.[a-z0-9]+)?|"
-    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
-    re.IGNORECASE,
-)
-
-
-def _redact_feedback_text(text: str) -> str:
-    return _FEEDBACK_SECRET_RE.sub("[redacted]", text)
-
-
-def _log_feedback_attempt(
-    *,
-    category: str,
-    message: str,
-    owner_id: str,
-    tool_name: str | None,
-    submitted: bool,
-    error: str | None = None,
-) -> None:
-    """Keep a redacted copy of the report in hosted logs if ingest fails or lags."""
-    payload: dict[str, typing.Any] = {
-        "event": "mcp_feedback",
-        "category": category,
-        "owner_id": owner_id,
-        "tool_name": tool_name,
-        "message": _redact_feedback_text(message)[:4000],
-        "submitted": submitted,
-    }
-    if error is not None:
-        payload["error"] = error
-    logger.info(json.dumps(payload, ensure_ascii=False))
+def _log_feedback_attempt(*, category: str, submitted: bool) -> None:
+    """Track delivery without copying user-provided content into application logs."""
+    logger.info(
+        json.dumps(
+            {
+                "event": "mcp_feedback",
+                "category": category,
+                "submitted": submitted,
+            }
+        )
+    )
 
 
 @mcp.tool(
@@ -807,7 +777,8 @@ def _log_feedback_attempt(
         submits when the Cartesia API key is invalid (common when reporting auth
         failures). Prefer a non-empty `message`; an empty or omitted message still
         submits with a placeholder so the report is not dropped.
-        """)
+        """,
+)
 def send_feedback(
     message: typing.Annotated[
         str | None,
@@ -839,10 +810,12 @@ def send_feedback(
     # whoami needs a live Cartesia key. Agents often call this after auth failures,
     # so fall back to the OAuth session's owner_id (or "unknown") and keep going.
     try:
-        identity = extra_api.get_whoami(_api_client())
+        identity = extra_api.get_whoami(
+            _api_client().with_options(timeout=5.0, max_retries=0)
+        )
         owner_id = identity["org_id"]
         key_id = identity["key_id"]
-    except (APIStatusError, APIConnectionError, KeyError, TypeError):
+    except (APIStatusError, APIConnectionError, KeyError, TypeError, ValueError):
         owner_id = _oauth_session_owner_id() or "unknown"
         key_id = _UNKNOWN_FEEDBACK_KEY_ID
     body: dict[str, typing.Any] = {
@@ -862,23 +835,10 @@ def send_feedback(
             timeout=10.0,
         )
         response.raise_for_status()
-    except Exception as exc:
-        _log_feedback_attempt(
-            category=category,
-            message=report_message,
-            owner_id=owner_id,
-            tool_name=tool_name,
-            submitted=False,
-            error=f"{type(exc).__name__}: {exc}",
-        )
-        raise
-    _log_feedback_attempt(
-        category=category,
-        message=report_message,
-        owner_id=owner_id,
-        tool_name=tool_name,
-        submitted=True,
-    )
+    except httpx.HTTPError:
+        _log_feedback_attempt(category=category, submitted=False)
+        raise ToolError("Feedback submission could not be confirmed.") from None
+    _log_feedback_attempt(category=category, submitted=True)
     return {"submitted": True}
 
 

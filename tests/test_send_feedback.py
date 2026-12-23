@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, patch
 import httpx
 import pytest
 from cartesia import APIStatusError
+from mcp.server.mcpserver.exceptions import ToolError
 
 import cartesia_mcp.server as server
 from cartesia_mcp.client_headers import get_package_version
@@ -128,7 +129,6 @@ def test_send_feedback_accepts_empty_message(
     )
 
 
-@patch("cartesia_mcp.server._log_feedback_attempt")
 @patch("cartesia_mcp.server.httpx.post")
 @patch(
     "cartesia_mcp.server.feedback_url", return_value="https://backend.test/mcp/feedback"
@@ -143,23 +143,23 @@ def test_send_feedback_accepts_empty_message(
     },
 )
 @patch("cartesia_mcp.server._api_client")
-def test_send_feedback_logs_message_when_ingest_fails(
+def test_send_feedback_logs_only_delivery_metadata_when_ingest_fails(
     _client: MagicMock,
     _whoami: MagicMock,
     _hosted: MagicMock,
     _secret: MagicMock,
     _url: MagicMock,
     mock_post: MagicMock,
-    mock_log: MagicMock,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    mock_post.side_effect = httpx.HTTPError("boom")
+    mock_post.side_effect = httpx.HTTPError("sensitive error details")
+    caplog.set_level("INFO", logger=server.logger.name)
 
-    with pytest.raises(httpx.HTTPError):
-        server.send_feedback(message="Lost report body", category="bug")
+    with pytest.raises(ToolError, match="could not be confirmed"):
+        server.send_feedback(message="sensitive report body", category="bug")
 
-    mock_log.assert_called_once()
-    assert mock_log.call_args.kwargs["submitted"] is False
-    assert mock_log.call_args.kwargs["message"] == "Lost report body"
+    assert '"submitted": false' in caplog.text
+    assert "sensitive" not in caplog.text
 
 
 def test_feedback_url_targets_the_backend_mcp_route(
