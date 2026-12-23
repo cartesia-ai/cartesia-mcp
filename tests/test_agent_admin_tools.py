@@ -291,6 +291,20 @@ def test_delete_event_webhook_uses_v1_route(api: Api) -> None:
     assert agents.delete_event_webhook("agent_webhook_1") == {"success": True}
 
 
+def test_create_agent_calls_description_says_overrides_skip_pre_call_webhook() -> None:
+    tools = {tool.name: tool for tool in asyncio.run(server.mcp.list_tools())}
+    description = tools["create_agent_calls"].description or ""
+    assert "skips the pre-call webhook" in description
+    assert "dynamic_variables" in description
+
+
+def test_webhook_change_descriptions_warn_about_pending_retries() -> None:
+    tools = {tool.name: tool for tool in asyncio.run(server.mcp.list_tools())}
+    for name in ("update_event_webhook", "delete_event_webhook"):
+        assert "pending retries" in (tools[name].description or "")
+    assert "Keep the old webhook enabled" in (tools["update_event_webhook"].description or "")
+
+
 # Evaluation metrics
 
 

@@ -1464,9 +1464,9 @@ def get_event_webhook(
     description=f"""
         Change an event webhook's name, URL, or disabled state. Send only the fields to change.
 
-        Every agent using this webhook picks up the change right away, so confirm it with the user. A disabled webhook receives no requests.
+        Every agent using this webhook picks up the change right away, so confirm it with the user. A new URL also applies to pending retries. A disabled webhook receives no new requests, and pending retries fail while it stays disabled.
 
-        The signing secret can't be changed. To rotate it, have the user create a new webhook at {_PLAYGROUND_WEBHOOKS_URL}, then move agents to it.
+        The signing secret can't be changed. To rotate it, have the user create a new webhook at {_PLAYGROUND_WEBHOOKS_URL} and move agents to it. Keep the old webhook enabled until existing calls and their deliveries finish.
         """,
 )
 def update_event_webhook(
@@ -1504,7 +1504,7 @@ def update_event_webhook(
     description="""
         Permanently delete an event webhook. Confirm its name and URL with the user first.
 
-        The API refuses while a managed agent's current version uses the webhook. Remove it from those agents with `update_agent` first.
+        The API refuses while a managed agent's current version uses the webhook. Remove it from those agents with `update_agent` first. Deleting cancels the webhook's pending retries.
         """,
 )
 def delete_event_webhook(
@@ -2023,7 +2023,9 @@ def delete_phone_provider(
         the agent's settings for that call only, such as `instructions`,
         `initial_message`, `language` or `audio.output.voice_id`; omitted
         fields keep the agent's values. Invalid overrides fail only that
-        destination.
+        destination. Setting `config_overrides` skips the pre-call webhook, so
+        also pass any `{{name}}` the initial message uses in that entry's
+        `dynamic_variables`.
         Each result in `calls` has an `agent_call_id` for `get_agent_call`, or
         an `error`. For many numbers use `create_call_batch`.
         """,
