@@ -2023,7 +2023,9 @@ def delete_phone_provider(
         the agent's settings for that call only, such as `instructions`,
         `initial_message`, `language` or `audio.output.voice_id`; omitted
         fields keep the agent's values. Invalid overrides fail only that
-        destination.
+        destination. Setting `config_overrides` skips the pre-call webhook, so
+        also pass any `{{name}}` the initial message uses in that entry's
+        `dynamic_variables`.
         Each result in `calls` has an `agent_call_id` for `get_agent_call`, or
         an `error`. For many numbers use `create_call_batch`.
         """,
