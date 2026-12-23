@@ -1,6 +1,8 @@
 from unittest.mock import MagicMock, patch
 
+import httpx
 import pytest
+from cartesia import APIStatusError
 
 import cartesia_mcp.server as server
 from cartesia_mcp.client_headers import get_package_version
@@ -24,7 +26,10 @@ def test_send_feedback_is_a_no_op_on_local_server(
 @patch("cartesia_mcp.server.hosted_enabled", return_value=True)
 @patch(
     "cartesia_mcp.server.extra_api.get_whoami",
-    return_value={"org_id": "org_1", "key_id": "key_1"},
+    return_value={
+        "org_id": "org_1",
+        "key_id": "11111111-1111-1111-1111-111111111111",
+    },
 )
 @patch("cartesia_mcp.server._api_client")
 def test_send_feedback_forwards_identity_and_secret(
@@ -47,7 +52,46 @@ def test_send_feedback_forwards_identity_and_secret(
         "category": "bug",
         "message": "Confusing error",
         "owner_id": "org_1",
-        "key_id": "key_1",
+        "key_id": "11111111-1111-1111-1111-111111111111",
+        "mcp_version": get_package_version(),
+    }
+
+
+@patch("cartesia_mcp.server.httpx.post")
+@patch(
+    "cartesia_mcp.server.feedback_url", return_value="https://backend.test/mcp/feedback"
+)
+@patch("cartesia_mcp.server.internal_secret", return_value="test-secret")
+@patch("cartesia_mcp.server.hosted_enabled", return_value=True)
+@patch("cartesia_mcp.server._oauth_session_owner_id", return_value="org_from_oauth")
+@patch(
+    "cartesia_mcp.server.extra_api.get_whoami",
+    side_effect=APIStatusError(
+        "Unauthorized",
+        response=httpx.Response(401, request=httpx.Request("GET", "https://api.test")),
+        body={"message": "invalid"},
+    ),
+)
+@patch("cartesia_mcp.server._api_client")
+def test_send_feedback_still_posts_when_whoami_fails(
+    _client: MagicMock,
+    _whoami: MagicMock,
+    _oauth_owner: MagicMock,
+    _hosted: MagicMock,
+    _secret: MagicMock,
+    _url: MagicMock,
+    mock_post: MagicMock,
+) -> None:
+    mock_post.return_value.raise_for_status = MagicMock()
+
+    result = server.send_feedback(message="Other tools 401", category="bug")
+
+    assert result == {"submitted": True}
+    assert mock_post.call_args.kwargs["json"] == {
+        "category": "bug",
+        "message": "Other tools 401",
+        "owner_id": "org_from_oauth",
+        "key_id": server._UNKNOWN_FEEDBACK_KEY_ID,
         "mcp_version": get_package_version(),
     }
 

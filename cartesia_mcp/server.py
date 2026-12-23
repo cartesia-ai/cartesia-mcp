@@ -10,7 +10,7 @@ import typing
 from pathlib import Path
 
 import httpx
-from cartesia import omit
+from cartesia import APIConnectionError, APIStatusError, omit
 from cartesia.types import (
     AttachVoiceAccent,
     Gender,
@@ -727,6 +727,32 @@ def whoami() -> dict[str, typing.Any]:
     return {**identity, "admin": extra_api.get_whoami(get_admin_client())}
 
 
+# Placeholder key_id when whoami fails (revoked/expired credential). Matches the
+# product route's UUID requirement so the report still reaches Slack.
+_UNKNOWN_FEEDBACK_KEY_ID = "00000000-0000-0000-0000-000000000000"
+
+
+def _oauth_session_owner_id() -> str | None:
+    """Clerk org/user id stored on the MCP OAuth access token, if any."""
+    try:
+        from mcp.server.auth.middleware.auth_context import get_access_token
+    except ImportError:
+        return None
+    access = get_access_token()
+    if access is None:
+        return None
+    claims = access.claims or {}
+    mcp_bearer = claims.get("mcp_access_token")
+    if not isinstance(mcp_bearer, str) or not mcp_bearer:
+        return None
+    from cartesia_mcp.oauth_store import oauth_store
+
+    stored = oauth_store.resolve_mcp_access_token(mcp_bearer)
+    if stored is None or not stored.owner_id:
+        return None
+    return stored.owner_id
+
+
 @mcp.tool(
     annotations=_additive_tool("Send feedback"),
     description="""
@@ -737,7 +763,9 @@ def whoami() -> dict[str, typing.Any]:
         what would have helped, then tell the user you sent it. Do not report ordinary
         input mistakes. Set `tool_name` when the report is about one tool. Do not put
         API keys, personal data, or other secrets in `message`. Reports are stored
-        only by the hosted server; a local server returns `submitted: false`.
+        only by the hosted server; a local server returns `submitted: false`. Still
+        submits when the Cartesia API key is invalid (common when reporting auth
+        failures).
         """)
 def send_feedback(
     message: typing.Annotated[
@@ -766,12 +794,20 @@ def send_feedback(
     secret = internal_secret()
     if secret is None:
         raise RuntimeError("Feedback is not configured on this server.")
-    identity = extra_api.get_whoami(_api_client())
+    # whoami needs a live Cartesia key. Agents often call this after auth failures,
+    # so fall back to the OAuth session's owner_id (or "unknown") and keep going.
+    try:
+        identity = extra_api.get_whoami(_api_client())
+        owner_id = identity["org_id"]
+        key_id = identity["key_id"]
+    except (APIStatusError, APIConnectionError, KeyError, TypeError):
+        owner_id = _oauth_session_owner_id() or "unknown"
+        key_id = _UNKNOWN_FEEDBACK_KEY_ID
     body: dict[str, typing.Any] = {
         "category": category,
         "message": message,
-        "owner_id": identity["org_id"],
-        "key_id": identity["key_id"],
+        "owner_id": owner_id,
+        "key_id": key_id,
         "mcp_version": get_package_version(),
     }
     if tool_name is not None:
