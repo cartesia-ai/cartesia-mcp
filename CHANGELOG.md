@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.26.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.25.0...cartesia-mcp-v1.26.0) (2026-12-23)
+
+
+### Features
+
+* allow Grok, Muse, Manus, LobeHub and OpenBot OAuth callbacks ([#270](https://github.com/cartesia-ai/cartesia-mcp/issues/270)) ([d7feea9](https://github.com/cartesia-ai/cartesia-mcp/commit/d7feea987e68bb175f9c3c117a671794811a1b93))
+
 ## [1.25.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.24.0...cartesia-mcp-v1.25.0) (2026-12-23)
 
 
