@@ -125,6 +125,10 @@ def test_complete_stores_credential_and_session_reports_it_without_the_bearer(
 def test_reuse_attaches_the_stored_bearer_for_the_same_client(monkeypatch):
     _reset_store()
     monkeypatch.setenv("MCP_INTERNAL_SECRET", "test-secret")
+    monkeypatch.setattr(
+        "cartesia_mcp.credential_lifecycle.validate_reusable_cartesia_credential",
+        lambda _cred: True,
+    )
     _register("cursor-client", "Cursor")
     _register("claude-client", "Claude")
     http = _client()
@@ -184,6 +188,50 @@ def test_reuse_attaches_the_stored_bearer_for_the_same_client(monkeypatch):
     )
     assert missing.status_code == 404
     assert missing.json()["error"] == "credential_not_found"
+
+
+def test_reuse_forgets_invalid_stored_credential(monkeypatch):
+    _reset_store()
+    monkeypatch.setenv("MCP_INTERNAL_SECRET", "test-secret")
+    monkeypatch.setattr(
+        "cartesia_mcp.credential_lifecycle.validate_reusable_cartesia_credential",
+        lambda _cred: False,
+    )
+    _register("cursor-client", "Cursor")
+    http = _client()
+
+    first_id, first_token = _pending("cursor-client")
+    assert (
+        http.post(
+            "/internal/oauth/complete",
+            headers=_auth_headers(),
+            json={
+                "session_id": first_id,
+                "connect_token": first_token,
+                "cartesia_credential": BEARER,
+                "completing_owner_id": OWNER_ID,
+                "completing_user_id": USER_ID,
+            },
+        ).status_code
+        == 200
+    )
+    assert oauth_store.has_client_credential(OWNER_ID, "cursor-client")
+
+    second_id, second_token = _pending("cursor-client")
+    invalid = http.post(
+        "/internal/oauth/complete",
+        headers=_auth_headers(),
+        json={
+            "session_id": second_id,
+            "connect_token": second_token,
+            "reuse_credential": True,
+            "completing_owner_id": OWNER_ID,
+            "completing_user_id": USER_ID,
+        },
+    )
+    assert invalid.status_code == 404
+    assert invalid.json()["error"] == "credential_invalid"
+    assert not oauth_store.has_client_credential(OWNER_ID, "cursor-client")
 
 
 def test_complete_rejects_reuse_combined_with_a_new_bearer(monkeypatch):

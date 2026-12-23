@@ -96,6 +96,72 @@ def test_send_feedback_still_posts_when_whoami_fails(
     }
 
 
+@patch("cartesia_mcp.server._log_feedback_attempt")
+@patch("cartesia_mcp.server.httpx.post")
+@patch(
+    "cartesia_mcp.server.feedback_url", return_value="https://backend.test/mcp/feedback"
+)
+@patch("cartesia_mcp.server.internal_secret", return_value="test-secret")
+@patch("cartesia_mcp.server.hosted_enabled", return_value=True)
+@patch(
+    "cartesia_mcp.server.extra_api.get_whoami",
+    return_value={
+        "org_id": "org_1",
+        "key_id": "11111111-1111-1111-1111-111111111111",
+    },
+)
+@patch("cartesia_mcp.server._api_client")
+def test_send_feedback_accepts_empty_message(
+    _client: MagicMock,
+    _whoami: MagicMock,
+    _hosted: MagicMock,
+    _secret: MagicMock,
+    _url: MagicMock,
+    mock_post: MagicMock,
+    _log: MagicMock,
+) -> None:
+    mock_post.return_value.raise_for_status = MagicMock()
+
+    assert server.send_feedback(message=None) == {"submitted": True}
+    assert mock_post.call_args.kwargs["json"]["message"] == (
+        "(empty message from client)"
+    )
+
+
+@patch("cartesia_mcp.server._log_feedback_attempt")
+@patch("cartesia_mcp.server.httpx.post")
+@patch(
+    "cartesia_mcp.server.feedback_url", return_value="https://backend.test/mcp/feedback"
+)
+@patch("cartesia_mcp.server.internal_secret", return_value="test-secret")
+@patch("cartesia_mcp.server.hosted_enabled", return_value=True)
+@patch(
+    "cartesia_mcp.server.extra_api.get_whoami",
+    return_value={
+        "org_id": "org_1",
+        "key_id": "11111111-1111-1111-1111-111111111111",
+    },
+)
+@patch("cartesia_mcp.server._api_client")
+def test_send_feedback_logs_message_when_ingest_fails(
+    _client: MagicMock,
+    _whoami: MagicMock,
+    _hosted: MagicMock,
+    _secret: MagicMock,
+    _url: MagicMock,
+    mock_post: MagicMock,
+    mock_log: MagicMock,
+) -> None:
+    mock_post.side_effect = httpx.HTTPError("boom")
+
+    with pytest.raises(httpx.HTTPError):
+        server.send_feedback(message="Lost report body", category="bug")
+
+    mock_log.assert_called_once()
+    assert mock_log.call_args.kwargs["submitted"] is False
+    assert mock_log.call_args.kwargs["message"] == "Lost report body"
+
+
 def test_feedback_url_targets_the_backend_mcp_route(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -6,6 +6,7 @@ import argparse
 import json
 import logging
 import os
+import re
 import typing
 from pathlib import Path
 
@@ -724,7 +725,11 @@ def whoami() -> dict[str, typing.Any]:
     identity = extra_api.get_whoami(_api_client())
     if resolve_admin_api_credential() is None:
         return identity
-    return {**identity, "admin": extra_api.get_whoami(get_admin_client())}
+    # Admin key can be revoked independently; still return the standard identity.
+    try:
+        return {**identity, "admin": extra_api.get_whoami(get_admin_client())}
+    except (APIStatusError, APIConnectionError):
+        return identity
 
 
 # Placeholder key_id when whoami fails (revoked/expired credential). Matches the
@@ -753,6 +758,41 @@ def _oauth_session_owner_id() -> str | None:
     return stored.owner_id
 
 
+# Redact API keys / UUIDs from feedback logs (same idea as the product ingest route).
+_FEEDBACK_SECRET_RE = re.compile(
+    r"[sp]k_car_(?:[a-z]+_)?[a-z0-9]{16,}(?:\.[a-z0-9]+)?|"
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+    re.IGNORECASE,
+)
+
+
+def _redact_feedback_text(text: str) -> str:
+    return _FEEDBACK_SECRET_RE.sub("[redacted]", text)
+
+
+def _log_feedback_attempt(
+    *,
+    category: str,
+    message: str,
+    owner_id: str,
+    tool_name: str | None,
+    submitted: bool,
+    error: str | None = None,
+) -> None:
+    """Keep a redacted copy of the report in hosted logs if ingest fails or lags."""
+    payload: dict[str, typing.Any] = {
+        "event": "mcp_feedback",
+        "category": category,
+        "owner_id": owner_id,
+        "tool_name": tool_name,
+        "message": _redact_feedback_text(message)[:4000],
+        "submitted": submitted,
+    }
+    if error is not None:
+        payload["error"] = error
+    logger.info(json.dumps(payload, ensure_ascii=False))
+
+
 @mcp.tool(
     annotations=_additive_tool("Send feedback"),
     description="""
@@ -765,17 +805,17 @@ def _oauth_session_owner_id() -> str | None:
         API keys, personal data, or other secrets in `message`. Reports are stored
         only by the hosted server; a local server returns `submitted: false`. Still
         submits when the Cartesia API key is invalid (common when reporting auth
-        failures).
+        failures). Prefer a non-empty `message`; an empty or omitted message still
+        submits with a placeholder so the report is not dropped.
         """)
 def send_feedback(
     message: typing.Annotated[
-        str,
+        str | None,
         Field(
-            min_length=1,
             max_length=4000,
             description="What you tried, what happened, and what would have helped, in plain text.",
         ),
-    ],
+    ] = None,
     category: typing.Annotated[
         typing.Literal["bug", "usability", "feature_request", "other"],
         Field(description="Kind of feedback."),
@@ -794,6 +834,8 @@ def send_feedback(
     secret = internal_secret()
     if secret is None:
         raise RuntimeError("Feedback is not configured on this server.")
+    # Empty/omitted message used to fail schema validation before the tool ran.
+    report_message = (message or "").strip() or "(empty message from client)"
     # whoami needs a live Cartesia key. Agents often call this after auth failures,
     # so fall back to the OAuth session's owner_id (or "unknown") and keep going.
     try:
@@ -805,20 +847,38 @@ def send_feedback(
         key_id = _UNKNOWN_FEEDBACK_KEY_ID
     body: dict[str, typing.Any] = {
         "category": category,
-        "message": message,
+        "message": report_message,
         "owner_id": owner_id,
         "key_id": key_id,
         "mcp_version": get_package_version(),
     }
     if tool_name is not None:
         body["tool_name"] = tool_name
-    response = httpx.post(
-        feedback_url(),
-        json=body,
-        headers={"Authorization": f"Bearer {secret}"},
-        timeout=10.0,
+    try:
+        response = httpx.post(
+            feedback_url(),
+            json=body,
+            headers={"Authorization": f"Bearer {secret}"},
+            timeout=10.0,
+        )
+        response.raise_for_status()
+    except Exception as exc:
+        _log_feedback_attempt(
+            category=category,
+            message=report_message,
+            owner_id=owner_id,
+            tool_name=tool_name,
+            submitted=False,
+            error=f"{type(exc).__name__}: {exc}",
+        )
+        raise
+    _log_feedback_attempt(
+        category=category,
+        message=report_message,
+        owner_id=owner_id,
+        tool_name=tool_name,
+        submitted=True,
     )
-    response.raise_for_status()
     return {"submitted": True}
 
 

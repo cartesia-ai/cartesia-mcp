@@ -27,19 +27,29 @@ _FIXED_STATUS_MESSAGES = {
     429: "Rate limited by the Cartesia API. Wait, then retry.",
 }
 
+_HOSTED_401_MESSAGE = (
+    "The Cartesia API key for this MCP session is invalid or revoked. Do not retry; "
+    "ask the user to reconnect Cartesia MCP from their client so a new key is issued."
+)
+
 _SERVER_ERROR_MESSAGE = "Cartesia API error, not caused by your input. Retry once."
 
 _CONNECTION_ERROR_MESSAGE = "Could not reach the Cartesia API. If this tool creates or changes something, it may have succeeded: check before retrying."
 
 
-def _api_status_error_message(exc: APIStatusError) -> str:
+def _api_status_error_message(
+    exc: APIStatusError, *, hosted_session_invalidated: bool = False
+) -> str:
     """Only the status and named API body fields go out, never the request or headers."""
     body = exc.body if isinstance(exc.body, dict) else {}
     status = exc.status_code
     if status in _FIXED_STATUS_MESSAGES or status >= 500:
+        message = _FIXED_STATUS_MESSAGES.get(status, _SERVER_ERROR_MESSAGE)
+        if status == 401 and hosted_session_invalidated:
+            message = _HOSTED_401_MESSAGE
         error = {
             "status": status,
-            "message": _FIXED_STATUS_MESSAGES.get(status, _SERVER_ERROR_MESSAGE),
+            "message": message,
         }
         api_fields = ("request_id",)
     else:
@@ -66,7 +76,18 @@ def _api_errors_as_tool_errors(
                 exc.status_code,
                 error_code=error_code if isinstance(error_code, str) else None,
             )
-            raise ToolError(_api_status_error_message(exc)) from exc
+            hosted_cleared = False
+            if exc.status_code == 401:
+                from cartesia_mcp.credential_lifecycle import (
+                    forget_hosted_session_client_credential,
+                )
+
+                hosted_cleared = forget_hosted_session_client_credential()
+            raise ToolError(
+                _api_status_error_message(
+                    exc, hosted_session_invalidated=hosted_cleared
+                )
+            ) from exc
         except APIConnectionError as exc:
             report_upstream_error(name, None)
             raise ToolError(_CONNECTION_ERROR_MESSAGE) from exc
