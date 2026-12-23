@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.25.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.24.0...cartesia-mcp-v1.25.0) (2026-12-23)
+
+
+### Features
+
+* bump cartesia SDK to 5.8.0 for per-call config overrides ([#261](https://github.com/cartesia-ai/cartesia-mcp/issues/261)) ([4f4046c](https://github.com/cartesia-ai/cartesia-mcp/commit/4f4046c1469c58804965c50beeb1263915d97c5f))
+
 ## [1.24.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.23.0...cartesia-mcp-v1.24.0) (2026-12-22)
 
 
