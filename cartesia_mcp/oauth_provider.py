@@ -63,6 +63,21 @@ _HTTPS_REDIRECT_EXACT = frozenset(
         ("app.lightsage.com", "/integrations/callback/mcp"),
         # Elaichi hosted MCP gateway (https://elaichi.ai).
         ("auth.elaichi.ai", "/connect/cartesia-mcp/callback"),
+        # Grok (https://grok.com/oauth/mcp-client.json). The trailing "/" is part
+        # of the registered path.
+        ("grok.com", "/connectors-oauth-exchange-code/"),
+        ("console.x.ai", "/connectors-oauth-exchange-code/"),
+        # Meta Muse (https://muse.ai/oauth/client.json). agent.meta.ai redirects
+        # to the muse.ai callback.
+        ("agent.meta.ai", "/api/hatch/oauth/callback"),
+        ("muse.ai", "/api/hatch/oauth/callback"),
+        # Manus (https://manus.im/api/webhook/mcp/client-metadata.json).
+        ("manus.im", "/api/webhook/mcp/callback"),
+        # LobeHub (https://app.lobehub.com/oauth/connector/client-metadata.json).
+        ("app.lobehub.com", "/oauth/connector/callback"),
+        # OpenBot web and phone clients (https://openbot.run/oauth/mcp-client.json).
+        ("openbot.run", "/mcp-sign-in/web"),
+        ("openbot.run", "/mcp-sign-in/app"),
         # Antigravity: local app, then Remote Agents.
         ("antigravity.google", "/oauth-callback"),
         ("antigravity.google.com", "/oauth/callback"),
