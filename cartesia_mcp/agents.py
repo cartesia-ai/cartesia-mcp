@@ -7,6 +7,9 @@ from cartesia import omit
 from cartesia.types.agent_create_params import Config as AgentCreateConfig
 from cartesia.types.agent_update_params import Config as AgentUpdateConfig
 from cartesia.types.agents.call_create_params import OutboundCall
+from cartesia.types.agents.calls.batch_create_params import (
+    Recipient as BatchRecipient,
+)
 from cartesia.types.agents.knowledge_base.document_create_bulk_params import (
     Document as KnowledgeDocumentInput,
 )
@@ -2016,6 +2019,11 @@ def delete_phone_provider(
         config, such as the welcome message, instructions, or a per-call
         voicemail message (set `config.system_tools.voicemail_detection.message`
         to `{{voicemail_message}}`; an empty value hangs up without a message).
+        For a managed agent, an entry can also set `config_overrides` to change
+        the agent's settings for that call only, such as `instructions`,
+        `initial_message`, `language` or `audio.output.voice_id`; omitted
+        fields keep the agent's values. Invalid overrides fail only that
+        destination.
         Each result in `calls` has an `agent_call_id` for `get_agent_call`, or
         an `error`. For many numbers use `create_call_batch`.
         """,
@@ -2031,7 +2039,10 @@ def create_agent_calls(
     ],
     outbound_calls: typing.Annotated[
         list[OutboundCall],
-        Field(min_length=1, description="Destinations and per-call dynamic variables."),
+        Field(
+            min_length=1,
+            description="Destinations, each with optional dynamic variables and config overrides.",
+        ),
     ],
     max_call_duration_minutes: typing.Annotated[
         typing.Optional[int],
@@ -2174,7 +2185,7 @@ def create_call_batch(
         str, Field(min_length=1, description="Label for the batch.")
     ],
     recipients: typing.Annotated[
-        list[OutboundCall],
+        list[BatchRecipient],
         Field(min_length=1, description="Destinations and per-call dynamic variables."),
     ],
     scheduled_at: typing.Annotated[
