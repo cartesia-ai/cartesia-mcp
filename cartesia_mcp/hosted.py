@@ -300,9 +300,8 @@ async def oauth_internal_complete(request: Request) -> Response:
                 status_code=503,
             )
         if not reusable:
-            # Use the existing product remint contract. Do not delete the cached
-            # value: another reconnect may already have replaced it. Successful
-            # completion with a new credential overwrites it below.
+            # Product issues a new key on this error. Keep the cached one: a
+            # concurrent reconnect may already have replaced it.
             return JSONResponse({"error": "credential_not_found"}, status_code=404)
 
     try:

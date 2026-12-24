@@ -7,11 +7,7 @@ from cartesia_mcp.sdk_setup import create_cartesia_client
 
 
 def validate_reusable_cartesia_credential(cartesia_credential: str) -> bool:
-    """Only a confirmed 401 means the credential is unusable.
-
-    Other upstream failures propagate so reconnect does not mint a new key
-    during an API outage or rate limit.
-    """
+    """Return False only on a 401. Other failures propagate, so an outage never mints a new key."""
     try:
         client = create_cartesia_client(cartesia_credential).with_options(
             timeout=5.0, max_retries=0

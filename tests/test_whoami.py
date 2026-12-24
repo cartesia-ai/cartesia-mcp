@@ -65,7 +65,7 @@ def test_whoami_tool_includes_admin_key_when_configured(
 )
 @patch("cartesia_mcp.server.extra_api.get_whoami")
 @patch("cartesia_mcp.mcp_app.client")
-def test_whoami_tool_omits_admin_when_admin_key_is_invalid(
+def test_whoami_tool_reports_an_invalid_admin_key(
     mock_client: MagicMock,
     mock_get_whoami: MagicMock,
     _mock_admin_credential: MagicMock,
@@ -86,7 +86,7 @@ def test_whoami_tool_omits_admin_when_admin_key_is_invalid(
 
     result = server.whoami()
 
-    assert result == {"org_id": "org_1", "key_type": "standard"}
-    assert "admin" not in result
+    assert result["org_id"] == "org_1"
+    assert "401" in result["admin"]["error"]
     assert mock_get_whoami.call_args_list[0].args[0] is mock_client
     assert mock_get_whoami.call_args_list[1].args[0] is admin_client

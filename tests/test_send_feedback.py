@@ -97,7 +97,6 @@ def test_send_feedback_still_posts_when_whoami_fails(
     }
 
 
-@patch("cartesia_mcp.server._log_feedback_attempt")
 @patch("cartesia_mcp.server.httpx.post")
 @patch(
     "cartesia_mcp.server.feedback_url", return_value="https://backend.test/mcp/feedback"
@@ -112,54 +111,20 @@ def test_send_feedback_still_posts_when_whoami_fails(
     },
 )
 @patch("cartesia_mcp.server._api_client")
-def test_send_feedback_accepts_empty_message(
+def test_send_feedback_hides_error_details_when_ingest_fails(
     _client: MagicMock,
     _whoami: MagicMock,
     _hosted: MagicMock,
     _secret: MagicMock,
     _url: MagicMock,
     mock_post: MagicMock,
-    _log: MagicMock,
-) -> None:
-    mock_post.return_value.raise_for_status = MagicMock()
-
-    assert server.send_feedback(message=None) == {"submitted": True}
-    assert mock_post.call_args.kwargs["json"]["message"] == (
-        "(empty message from client)"
-    )
-
-
-@patch("cartesia_mcp.server.httpx.post")
-@patch(
-    "cartesia_mcp.server.feedback_url", return_value="https://backend.test/mcp/feedback"
-)
-@patch("cartesia_mcp.server.internal_secret", return_value="test-secret")
-@patch("cartesia_mcp.server.hosted_enabled", return_value=True)
-@patch(
-    "cartesia_mcp.server.extra_api.get_whoami",
-    return_value={
-        "org_id": "org_1",
-        "key_id": "11111111-1111-1111-1111-111111111111",
-    },
-)
-@patch("cartesia_mcp.server._api_client")
-def test_send_feedback_logs_only_delivery_metadata_when_ingest_fails(
-    _client: MagicMock,
-    _whoami: MagicMock,
-    _hosted: MagicMock,
-    _secret: MagicMock,
-    _url: MagicMock,
-    mock_post: MagicMock,
-    caplog: pytest.LogCaptureFixture,
 ) -> None:
     mock_post.side_effect = httpx.HTTPError("sensitive error details")
-    caplog.set_level("INFO", logger=server.logger.name)
 
-    with pytest.raises(ToolError, match="could not be confirmed"):
-        server.send_feedback(message="sensitive report body", category="bug")
+    with pytest.raises(ToolError, match="could not be confirmed") as exc_info:
+        server.send_feedback(message="Confusing error", category="bug")
 
-    assert '"submitted": false' in caplog.text
-    assert "sensitive" not in caplog.text
+    assert "sensitive" not in str(exc_info.value)
 
 
 def test_feedback_url_targets_the_backend_mcp_route(

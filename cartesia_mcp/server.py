@@ -717,9 +717,9 @@ def list_models(
         (`standard` or `admin`), and `key_description`.
 
         When an admin key is configured, `admin` is that same object for the
-        admin key. Call it first to confirm which organization a request will
-        bill and change, or when a call fails with an auth error. Personal
-        account keys are not supported.
+        admin key, or an `error` if checking that key failed. Call it first to
+        confirm which organization a request will bill and change, or when a call
+        fails with an auth error. Personal account keys are not supported.
         """)
 def whoami() -> dict[str, typing.Any]:
     identity = extra_api.get_whoami(_api_client())
@@ -727,13 +727,15 @@ def whoami() -> dict[str, typing.Any]:
         return identity
     # Admin key can be revoked independently; still return the standard identity.
     try:
-        return {**identity, "admin": extra_api.get_whoami(get_admin_client())}
-    except (APIStatusError, APIConnectionError):
-        return identity
+        admin = extra_api.get_whoami(get_admin_client())
+    except APIStatusError as exc:
+        admin = {"error": f"Admin API key check failed with status {exc.status_code}."}
+    except APIConnectionError:
+        admin = {"error": "Could not reach the Cartesia API to check the admin key."}
+    return {**identity, "admin": admin}
 
 
-# Placeholder key_id when whoami fails (revoked/expired credential). Matches the
-# product route's UUID requirement so the report still reaches Slack.
+# Sent when whoami fails, because the feedback route requires a UUID.
 _UNKNOWN_FEEDBACK_KEY_ID = "00000000-0000-0000-0000-000000000000"
 
 
@@ -750,19 +752,6 @@ def _oauth_session_owner_id() -> str | None:
     return stored.owner_id
 
 
-def _log_feedback_attempt(*, category: str, submitted: bool) -> None:
-    """Track delivery without copying user-provided content into application logs."""
-    logger.info(
-        json.dumps(
-            {
-                "event": "mcp_feedback",
-                "category": category,
-                "submitted": submitted,
-            }
-        )
-    )
-
-
 @mcp.tool(
     annotations=_additive_tool("Send feedback"),
     description="""
@@ -773,20 +762,17 @@ def _log_feedback_attempt(*, category: str, submitted: bool) -> None:
         what would have helped, then tell the user you sent it. Do not report ordinary
         input mistakes. Set `tool_name` when the report is about one tool. Do not put
         API keys, personal data, or other secrets in `message`. Reports are stored
-        only by the hosted server; a local server returns `submitted: false`. Still
-        submits when the Cartesia API key is invalid (common when reporting auth
-        failures). Prefer a non-empty `message`; an empty or omitted message still
-        submits with a placeholder so the report is not dropped.
-        """,
-)
+        only by the hosted server; a local server returns `submitted: false`.
+        """)
 def send_feedback(
     message: typing.Annotated[
-        str | None,
+        str,
         Field(
+            min_length=1,
             max_length=4000,
             description="What you tried, what happened, and what would have helped, in plain text.",
         ),
-    ] = None,
+    ],
     category: typing.Annotated[
         typing.Literal["bug", "usability", "feature_request", "other"],
         Field(description="Kind of feedback."),
@@ -805,22 +791,19 @@ def send_feedback(
     secret = internal_secret()
     if secret is None:
         raise RuntimeError("Feedback is not configured on this server.")
-    # Empty/omitted message used to fail schema validation before the tool ran.
-    report_message = (message or "").strip() or "(empty message from client)"
-    # whoami needs a live Cartesia key. Agents often call this after auth failures,
-    # so fall back to the OAuth session's owner_id (or "unknown") and keep going.
+    # Agents often report auth failures, so a dead API key must not block the report.
     try:
         identity = extra_api.get_whoami(
             _api_client().with_options(timeout=5.0, max_retries=0)
         )
         owner_id = identity["org_id"]
         key_id = identity["key_id"]
-    except (APIStatusError, APIConnectionError, KeyError, TypeError, ValueError):
+    except (APIStatusError, APIConnectionError):
         owner_id = _oauth_session_owner_id() or "unknown"
         key_id = _UNKNOWN_FEEDBACK_KEY_ID
     body: dict[str, typing.Any] = {
         "category": category,
-        "message": report_message,
+        "message": message,
         "owner_id": owner_id,
         "key_id": key_id,
         "mcp_version": get_package_version(),
@@ -836,9 +819,7 @@ def send_feedback(
         )
         response.raise_for_status()
     except httpx.HTTPError:
-        _log_feedback_attempt(category=category, submitted=False)
         raise ToolError("Feedback submission could not be confirmed.") from None
-    _log_feedback_attempt(category=category, submitted=True)
     return {"submitted": True}
 
 
