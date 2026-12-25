@@ -206,7 +206,7 @@ def main() -> int:
                 ok("text_to_speech cloud", f"file_id={file_id}")
             else:
                 ok("text_to_speech cloud", f"file_id={file_id}")
-                print("  WARN text_to_speech: download_url omitted (link minting failed)")
+                print(f"  WARN text_to_speech: {tts_result.get('download_url_error')}")
         except Exception as e:  # noqa: BLE001
             fail("text_to_speech validation", e)
             failures.append("text_to_speech(validation)")
@@ -258,7 +258,7 @@ def main() -> int:
             try:
                 assert_str_path(dl_result, "download_file")
                 if not dl_result.get("download_url"):
-                    print("  WARN download_file: download_url omitted (link minting failed)")
+                    print(f"  WARN download_file: {dl_result.get('download_url_error')}")
             except Exception as e:  # noqa: BLE001
                 fail("download_file validation", e)
                 failures.append("download_file(validation)")
