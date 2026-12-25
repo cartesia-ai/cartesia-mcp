@@ -4,10 +4,20 @@ from unittest.mock import MagicMock, patch
 
 import httpx
 import pytest
-from cartesia import Cartesia
+from cartesia import APIConnectionError, APIStatusError, Cartesia
 
 import cartesia_mcp.extra_api as extra_api
 import cartesia_mcp.server as server
+from cartesia_mcp.custom_types import GeneratedAudioResult
+
+
+def _link_status_error(status: int, message: str) -> APIStatusError:
+    request = httpx.Request("POST", "https://files.cartesia.ai/links")
+    return APIStatusError(
+        "raw SDK text",
+        response=httpx.Response(status, request=request),
+        body={"title": "Error", "message": message},
+    )
 
 
 @pytest.fixture
@@ -59,7 +69,7 @@ def test_download_file_returns_url_and_local_path(
     }
 
 
-@patch("cartesia_mcp.server._try_create_download_link")
+@patch("cartesia_mcp.server.extra_api.create_file_download_link")
 @patch("cartesia_mcp.mcp_app.client")
 def test_text_to_speech_save_returns_cloud_ids(
     mock_client: MagicMock,
@@ -81,7 +91,7 @@ def test_text_to_speech_save_returns_cloud_ids(
 
     mock_client.tts.generate.assert_called_once()
     assert mock_client.tts.generate.call_args.kwargs["save"] is True
-    mock_cloud_url.assert_called_once_with("file_new")
+    mock_cloud_url.assert_called_once_with(mock_client, "file_new")
     assert result == {
         "file_id": "file_new",
         "download_url": "https://files.cartesia.ai/link/link_new",
@@ -89,7 +99,10 @@ def test_text_to_speech_save_returns_cloud_ids(
     }
 
 
-@patch("cartesia_mcp.server._try_create_download_link", return_value=None)
+@patch(
+    "cartesia_mcp.server.extra_api.create_file_download_link",
+    side_effect=_link_status_error(429, "Daily limit reached."),
+)
 @patch("cartesia_mcp.mcp_app.client")
 def test_text_to_speech_save_returns_file_id_when_link_fails(
     mock_client: MagicMock,
@@ -107,6 +120,9 @@ def test_text_to_speech_save_returns_file_id_when_link_fails(
             save=True,
         )
 
+    error = result.pop("download_url_error")
+    assert "HTTP 429: Daily limit reached." in error
+    assert "Do not generate the audio again" in error
     assert result == {"file_id": "file_new", "file_path": "/tmp/out.wav"}
     assert "download_url" not in result
 
@@ -114,7 +130,10 @@ def test_text_to_speech_save_returns_file_id_when_link_fails(
 @patch("cartesia_mcp.server.save_downloaded_file")
 @patch("cartesia_mcp.server.extra_api.download_file_bytes")
 @patch("cartesia_mcp.server.extra_api.get_file_info")
-@patch("cartesia_mcp.server._try_create_download_link", return_value=None)
+@patch(
+    "cartesia_mcp.server.extra_api.create_file_download_link",
+    side_effect=_link_status_error(429, "Daily limit reached."),
+)
 @patch("cartesia_mcp.mcp_app.client")
 def test_download_file_returns_local_path_when_link_fails(
     mock_client: MagicMock,
@@ -130,12 +149,72 @@ def test_download_file_returns_local_path_when_link_fails(
 
     result = server.download_file("file_abc")
 
+    assert "HTTP 429: Daily limit reached." in result.pop("download_url_error")
     assert result == {
         "file_id": "file_abc",
         "file_path": "/tmp/download_clip.wav",
         "filename": "clip.wav",
     }
     assert "download_url" not in result
+
+
+@pytest.mark.parametrize(
+    ("exc", "reason", "reported_status"),
+    [
+        (_link_status_error(429, "Daily limit reached."), "HTTP 429: Daily limit reached.", 429),
+        (_link_status_error(500, "internal detail"), "(HTTP 500)", 500),
+        (
+            APIConnectionError(request=httpx.Request("POST", "https://files.cartesia.ai/links")),
+            "could not reach the Cartesia files API",
+            None,
+        ),
+    ],
+)
+@patch("cartesia_mcp.server.report_upstream_error")
+@patch("cartesia_mcp.server.extra_api.create_file_download_link")
+@patch("cartesia_mcp.mcp_app.client")
+def test_download_link_failure_is_explained_and_reported(
+    _mock_client: MagicMock,
+    mock_create_link: MagicMock,
+    mock_report: MagicMock,
+    exc: Exception,
+    reason: str,
+    reported_status: int | None,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    mock_create_link.side_effect = exc
+
+    with caplog.at_level("WARNING", logger="cartesia_mcp.mcp"):
+        fields: GeneratedAudioResult = {}
+        server._add_download_link(fields, "file_abc", tool="download_file")
+
+    assert "download_url" not in fields
+    error = fields.get("download_url_error") or ""
+    assert reason in error
+    assert "internal detail" not in error
+    mock_report.assert_called_once_with("download_file", reported_status)
+    assert "mcp_download_link_failed" in caplog.text
+    assert "file_abc" not in caplog.text
+
+
+@patch("cartesia_mcp.server.report_upstream_error")
+@patch(
+    "cartesia_mcp.server.extra_api.create_file_download_link",
+    side_effect=RuntimeError("secret detail"),
+)
+@patch("cartesia_mcp.mcp_app.client")
+def test_download_link_unexpected_error_hides_detail(
+    _mock_client: MagicMock,
+    _mock_create_link: MagicMock,
+    mock_report: MagicMock,
+) -> None:
+    fields: GeneratedAudioResult = {}
+    server._add_download_link(fields, "file_abc", tool="download_file")
+
+    error = fields.get("download_url_error") or ""
+    assert "unexpected error" in error
+    assert "secret detail" not in error
+    mock_report.assert_not_called()
 
 
 @patch("cartesia_mcp.mcp_app.client")

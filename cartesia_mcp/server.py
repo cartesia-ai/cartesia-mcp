@@ -81,6 +81,7 @@ from cartesia_mcp.mcp_app import (
     _require_admin_client,
     mcp,
 )
+from cartesia_mcp.mcp_session_guard import report_upstream_error
 from cartesia_mcp.tts_player import text_to_speech_ui_meta
 from cartesia_mcp.utils import (
     coerce_null_voice_locales,
@@ -194,19 +195,54 @@ def _write_audio_output(
     return str(output_file)
 
 
-def _try_create_download_link(
+def _download_link_error(exc: Exception) -> str:
+    """Why link creation failed, using only the status and public API message."""
+    reason = "unexpected error"
+    if isinstance(exc, APIStatusError):
+        reason = f"HTTP {exc.status_code}"
+        body = exc.body if isinstance(exc.body, dict) else {}
+        message = body.get("message")
+        if exc.status_code < 500 and isinstance(message, str) and message.strip():
+            reason = f"{reason}: {message.strip()}"
+    elif isinstance(exc, APIConnectionError):
+        reason = "could not reach the Cartesia files API"
+    return (
+        f"The file is saved, but its download link could not be created ({reason}). "
+        "Do not generate the audio again; call download_file with this file_id to "
+        "retry the link."
+    )
+
+
+def _add_download_link(
+    result: GeneratedAudioResult | DownloadedFileResult,
     file_id: str,
     *,
+    tool: str,
     format: typing.Optional[DownloadFormat] = None,
-) -> typing.Optional[str]:
-    """Mint a time-limited public download link; None if POST /links fails."""
+) -> None:
+    """Set ``download_url`` to a time-limited public link, or ``download_url_error``.
+
+    The file itself is already saved, so a link failure must not fail the tool.
+    """
     try:
-        link_url = extra_api.create_file_download_link(
-            _api_client(), file_id
+        link_url = extra_api.create_file_download_link(_api_client(), file_id)
+        result["download_url"] = extra_api.with_download_format(link_url, format)
+    except Exception as exc:
+        status = exc.status_code if isinstance(exc, APIStatusError) else None
+        if isinstance(exc, (APIStatusError, APIConnectionError)):
+            report_upstream_error(tool, status)
+        logger.warning(
+            json.dumps(
+                {
+                    "event": "mcp_download_link_failed",
+                    "tool": tool,
+                    "status": status,
+                    "error": type(exc).__name__,
+                },
+                separators=(",", ":"),
+            )
         )
-        return extra_api.with_download_format(link_url, format)
-    except Exception:
-        return None
+        result["download_url_error"] = _download_link_error(exc)
 
 
 def _cloud_file_on_disk(
@@ -395,9 +431,7 @@ def _deliver_cloud_file(
         "file_path": str(output_path),
         "filename": local_filename,
     }
-    download_url = _try_create_download_link(file_id, format=format)
-    if download_url is not None:
-        delivered["download_url"] = download_url
+    _add_download_link(delivered, file_id, tool="download_file", format=format)
     return delivered
 
 
@@ -414,7 +448,8 @@ def _deliver_cloud_file(
         whose disk is not this server. `download_url` is a browser link. On the local
         server, `file_path` is a copy under `OUTPUT_DIRECTORY` (or `output_path`). On
         hosted MCP with `save=true` (the default), `file_path` is omitted — use
-        `file_id` / `download_url` instead.
+        `file_id` / `download_url` instead. If the link cannot be created,
+        `download_url_error` says why; the audio is still saved.
         """)
 def text_to_speech(
     transcript: typing.Annotated[
@@ -539,9 +574,7 @@ def text_to_speech(
     }
     if file_path is not None:
         saved["file_path"] = file_path
-    download_url = _try_create_download_link(file_id)
-    if download_url is not None:
-        saved["download_url"] = download_url
+    _add_download_link(saved, file_id, tool="text_to_speech")
     return with_player_fields(saved)
 
 
@@ -1252,6 +1285,7 @@ def speech_to_text(
         hosted and remote clients. Also writes a copy to `OUTPUT_DIRECTORY` on the MCP
         server host (for local `uvx` or server-side `speech_to_text` in the same session).
         On hosted MCP those local copies are under a temp directory and purged after a TTL.
+        If the link cannot be created, `download_url_error` says why instead.
         
         Use the `file_id` from a prior `text_to_speech` call (`save=true`, the default)
         or from playground TTS history.

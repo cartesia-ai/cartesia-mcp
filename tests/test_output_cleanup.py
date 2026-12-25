@@ -119,7 +119,7 @@ def test_cleanup_output_directory_logs_and_metrics(
     assert warn["warn_bytes"] == 4
 
 
-@patch("cartesia_mcp.server._try_create_download_link")
+@patch("cartesia_mcp.server.extra_api.create_file_download_link")
 @patch("cartesia_mcp.mcp_app.client")
 def test_hosted_text_to_speech_save_skips_local_write(
     mock_client: MagicMock,
