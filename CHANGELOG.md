@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.26.1](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.26.0...cartesia-mcp-v1.26.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* keep send_feedback and reconnect working after an API key is revoked ([#275](https://github.com/cartesia-ai/cartesia-mcp/issues/275)) ([319f529](https://github.com/cartesia-ai/cartesia-mcp/commit/319f529f0889832c93b8e0610ab648826e71ac38))
+
 ## [1.26.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.25.0...cartesia-mcp-v1.26.0) (2026-12-23)
 
 
