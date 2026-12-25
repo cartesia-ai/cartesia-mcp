@@ -34,9 +34,9 @@ fix: skip blank admin env in smoke test
 
 If commits on `main` are not conventional, release-please will not create a release PR. You can still cut a release manually with a `release: x.y.z` PR that updates `pyproject.toml`, `cartesia_mcp/__init__.py`, `.release-please-manifest.json`, and `CHANGELOG.md`.
 
-## `text_to_speech` player (MCP App)
+## Inline MCP Apps (`text_to_speech` player, `get_voice` preview)
 
-The inline player lives in `ui/` (plain JS, bundled with Vite) and ships as one self-contained file, `cartesia_mcp/static/tts-player.html`. It is a standalone component that other Cartesia UIs do not share code with, so it may drift from them.
+Both apps live in `ui/` (plain JS, bundled with Vite) and each ships as one self-contained file: `cartesia_mcp/static/tts-player.html` and `cartesia_mcp/static/voice-preview.html`. They are standalone components that other Cartesia UIs do not share code with, so they may drift from them.
 
 After editing anything in `ui/`:
 
@@ -44,7 +44,7 @@ After editing anything in `ui/`:
 cd ui
 npm ci
 npm test
-npm run build   # rewrites cartesia_mcp/static/tts-player.html
+npm run build   # rewrites both HTML files in cartesia_mcp/static/
 ```
 
 Commit the rebuilt HTML with your change. The `tts player ui` CI job fails if it is stale.

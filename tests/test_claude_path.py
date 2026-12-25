@@ -179,3 +179,18 @@ def test_claude_path_has_its_own_oauth_metadata(monkeypatch) -> None:
     assert "oauth-protected-resource/mcp-claude" in unauthenticated.headers[
         "www-authenticate"
     ]
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_claude_path_tools_carry_no_ui_binding(mode: str) -> None:
+    async def get_voice_meta(path: str) -> dict[str, Any]:
+        async with _connect(path, mode) as client:
+            tools = (await client.list_tools()).tools
+        tool = next(t for t in tools if t.name == "get_voice")
+        return dict(tool.meta or {})
+
+    # /mcp binds get_voice to the preview card; /mcp-claude serves no Apps resources.
+    assert "ui" in asyncio.run(get_voice_meta("/mcp"))
+    claude_meta = asyncio.run(get_voice_meta("/mcp-claude"))
+    assert "ui" not in claude_meta
+    assert "ui/resourceUri" not in claude_meta
