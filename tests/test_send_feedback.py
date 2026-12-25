@@ -1,8 +1,9 @@
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import httpx
 import pytest
-from cartesia import APIStatusError
+from cartesia import APIConnectionError, APIStatusError
 from mcp.server.mcpserver.exceptions import ToolError
 
 import cartesia_mcp.server as server
@@ -58,43 +59,67 @@ def test_send_feedback_forwards_identity_and_secret(
     }
 
 
-@patch("cartesia_mcp.server.httpx.post")
-@patch(
-    "cartesia_mcp.server.feedback_url", return_value="https://backend.test/mcp/feedback"
+@pytest.mark.parametrize(
+    "api_error",
+    [
+        APIStatusError(
+            "Unauthorized",
+            response=httpx.Response(
+                401, request=httpx.Request("GET", "https://api.test")
+            ),
+            body={"message": "invalid"},
+        ),
+        APIConnectionError(request=httpx.Request("GET", "https://api.test")),
+    ],
+    ids=["unauthorized", "connection-error"],
 )
-@patch("cartesia_mcp.server.internal_secret", return_value="test-secret")
-@patch("cartesia_mcp.server.hosted_enabled", return_value=True)
-@patch("cartesia_mcp.server._oauth_session_owner_id", return_value="org_from_oauth")
-@patch(
-    "cartesia_mcp.server.extra_api.get_whoami",
-    side_effect=APIStatusError(
-        "Unauthorized",
-        response=httpx.Response(401, request=httpx.Request("GET", "https://api.test")),
-        body={"message": "invalid"},
-    ),
+@pytest.mark.parametrize(
+    ("bearer", "stored", "expected_owner"),
+    [
+        ("oauth-token", SimpleNamespace(owner_id="org_from_oauth"), "org_from_oauth"),
+        (None, None, None),
+        ("missing-session", None, None),
+        ("ownerless-session", SimpleNamespace(owner_id=None), None),
+    ],
+    ids=["authenticated-oauth", "raw-api-key", "missing-session", "ownerless-session"],
 )
-@patch("cartesia_mcp.server._api_client")
-def test_send_feedback_still_posts_when_whoami_fails(
-    _client: MagicMock,
-    _whoami: MagicMock,
-    _oauth_owner: MagicMock,
-    _hosted: MagicMock,
-    _secret: MagicMock,
-    _url: MagicMock,
-    mock_post: MagicMock,
+def test_send_feedback_requires_authenticated_owner_when_whoami_fails(
+    monkeypatch, api_error, bearer, stored, expected_owner
 ) -> None:
-    mock_post.return_value.raise_for_status = MagicMock()
+    from cartesia_mcp.oauth_store import oauth_store
 
-    result = server.send_feedback(message="Other tools 401", category="bug")
+    mock_post = MagicMock()
+    resolve_token = MagicMock(return_value=stored)
+    monkeypatch.setattr(server.httpx, "post", mock_post)
+    monkeypatch.setattr(server, "hosted_enabled", lambda: True)
+    monkeypatch.setattr(server, "internal_secret", lambda: "test-secret")
+    monkeypatch.setattr(server, "_api_client", MagicMock())
+    monkeypatch.setattr(
+        server.extra_api, "get_whoami", MagicMock(side_effect=api_error)
+    )
+    monkeypatch.setattr(server, "get_mcp_oauth_bearer", lambda: bearer)
+    monkeypatch.setattr(oauth_store, "resolve_mcp_access_token", resolve_token)
 
-    assert result == {"submitted": True}
-    assert mock_post.call_args.kwargs["json"] == {
-        "category": "bug",
-        "message": "Other tools 401",
-        "owner_id": "org_from_oauth",
-        "key_id": server._UNKNOWN_FEEDBACK_KEY_ID,
-        "mcp_version": get_package_version(),
-    }
+    if expected_owner is None:
+        with pytest.raises(ToolError, match="Could not verify your identity"):
+            server.send_feedback(message="Auth failure", category="bug")
+        mock_post.assert_not_called()
+    else:
+        assert server.send_feedback(message="Auth failure", category="bug") == {
+            "submitted": True
+        }
+        assert mock_post.call_args.kwargs["json"] == {
+            "category": "bug",
+            "message": "Auth failure",
+            "owner_id": expected_owner,
+            "key_id": server._UNKNOWN_FEEDBACK_KEY_ID,
+            "mcp_version": get_package_version(),
+        }
+
+    if bearer is None:
+        resolve_token.assert_not_called()
+    else:
+        resolve_token.assert_called_once_with(bearer)
 
 
 @patch("cartesia_mcp.server.httpx.post")

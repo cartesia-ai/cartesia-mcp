@@ -799,7 +799,15 @@ def send_feedback(
         owner_id = identity["org_id"]
         key_id = identity["key_id"]
     except (APIStatusError, APIConnectionError):
-        owner_id = _oauth_session_owner_id() or "unknown"
+        # A raw bearer is only checked for its prefix at the MCP boundary.
+        # Fall back only to an authenticated OAuth session, not an unknown owner.
+        oauth_owner_id = _oauth_session_owner_id()
+        if oauth_owner_id is None:
+            raise ToolError(
+                "Could not verify your identity to submit feedback. "
+                "Sign in to Cartesia MCP or use a valid API key."
+            ) from None
+        owner_id = oauth_owner_id
         key_id = _UNKNOWN_FEEDBACK_KEY_ID
     body: dict[str, typing.Any] = {
         "category": category,
