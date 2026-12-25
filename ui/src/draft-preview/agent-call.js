@@ -1,0 +1,185 @@
+import workletSource from "./mic-worklet.js?raw";
+
+const SAMPLE_RATE = 44100;
+// A small lead absorbs brief network stalls.
+const PLAYBACK_LEAD_SECONDS = 0.1;
+
+function toBase64(pcm16) {
+  let binary = "";
+  for (const byte of new Uint8Array(pcm16.buffer)) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+function fromBase64(base64) {
+  return new Int16Array(Uint8Array.from(atob(base64), (char) => char.charCodeAt(0)).buffer);
+}
+
+function readRms(pcm16) {
+  return Math.sqrt(pcm16.reduce((sum, sample) => sum + sample * sample, 0) / pcm16.length) / 32768;
+}
+
+/**
+ * Starts a browser call. `createSession` returns the WebSocket URL to dial. One of
+ * `onMicError` or `onEnd` runs once, the latter with an error if the call failed.
+ */
+export function startAgentCall({
+  createSession,
+  onOpen,
+  onReady,
+  onTurnEvent,
+  onMicError,
+  onEnd,
+}) {
+  // Only runs once the user has clicked in the card; before that the browser suspends it.
+  const context = new AudioContext({ sampleRate: SAMPLE_RATE });
+  // Taps what is audible, since audio can arrive well before it plays.
+  const output = context.createAnalyser();
+  output.fftSize = 1024;
+  output.connect(context.destination);
+  const playing = new Set();
+  let playUntil = 0;
+  let mic;
+  let micLevel = 0;
+  let muted = false;
+  let hasWorklet = true;
+  let socket;
+  let ended = false;
+
+  function end(error) {
+    if (ended) return;
+    ended = true;
+    for (const track of mic?.getTracks() ?? []) track.stop();
+    socket?.close(1000);
+    void context.close();
+    if (error && !mic) onMicError(error);
+    else onEnd(error);
+  }
+
+  function play(pcm16) {
+    const buffer = context.createBuffer(1, pcm16.length, SAMPLE_RATE);
+    buffer.copyToChannel(
+      Float32Array.from(pcm16, (sample) => sample / 32768),
+      0,
+    );
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(output);
+    source.onended = () => playing.delete(source);
+    playing.add(source);
+    if (playUntil < context.currentTime) playUntil = context.currentTime + PLAYBACK_LEAD_SECONDS;
+    source.start(playUntil);
+    playUntil += buffer.duration;
+  }
+
+  function stopPlayback() {
+    for (const source of playing) source.stop();
+    playUntil = 0;
+  }
+
+  function applyMute() {
+    // A disabled track sends silence, which the agent still needs to receive.
+    for (const track of mic?.getAudioTracks() ?? []) track.enabled = !muted;
+  }
+
+  function sendChunk(pcm16) {
+    micLevel += (readRms(pcm16) - micLevel) * 0.16;
+    if (socket.readyState !== WebSocket.OPEN) return;
+    socket.send(JSON.stringify({ type: "audio_input", audio: toBase64(pcm16) }));
+  }
+
+  function sendMic() {
+    const source = context.createMediaStreamSource(mic);
+    if (hasWorklet) {
+      const processor = new AudioWorkletNode(context, "mic-processor");
+      processor.port.onmessage = ({ data }) => sendChunk(data);
+      source.connect(processor);
+      return;
+    }
+    const processor = context.createScriptProcessor(2048, 1, 1);
+    processor.onaudioprocess = ({ inputBuffer }) => {
+      const samples = inputBuffer.getChannelData(0);
+      sendChunk(Int16Array.from(samples, (sample) => Math.max(-1, Math.min(1, sample)) * 32767));
+    };
+    source.connect(processor);
+    // It only runs while connected, and plays silence.
+    processor.connect(context.destination);
+  }
+
+  function handleMessage(message) {
+    switch (message.type) {
+      case "session_ready":
+        sendMic();
+        onReady();
+        return;
+      case "audio_output":
+        play(fromBase64(message.audio));
+        return;
+      case "audio_output_clear":
+        stopPlayback();
+        return;
+      case "turn_started":
+      case "turn_output_text_delta":
+      case "turn_ended":
+        onTurnEvent(message);
+        return;
+      case "error":
+        if (message.fatal) end(new Error(message.message));
+    }
+  }
+
+  async function connect() {
+    mic = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+    if (ended) {
+      for (const track of mic.getTracks()) track.stop();
+      return;
+    }
+    applyMute();
+    const workletUrl = URL.createObjectURL(new Blob([workletSource], { type: "text/javascript" }));
+    // Some hosts, such as Antigravity, block the blob: script AudioWorklet needs.
+    // ScriptProcessorNode is deprecated but needs no script, so it's the fallback.
+    await context.audioWorklet.addModule(workletUrl).catch(() => {
+      hasWorklet = false;
+    });
+    URL.revokeObjectURL(workletUrl);
+
+    const url = await createSession();
+    if (ended) return;
+    socket = new WebSocket(url);
+    socket.onopen = () => {
+      onOpen();
+      socket.send(
+        JSON.stringify({
+          type: "session_create",
+          audio: {
+            input_format: `pcm_${SAMPLE_RATE}`,
+            // The only delivery that also works for agents with background sound.
+            output_delivery: "speaking_pace",
+            continuous_input: true,
+          },
+        }),
+      );
+    };
+    socket.onmessage = ({ data }) => {
+      if (!ended) handleMessage(JSON.parse(data));
+    };
+    socket.onclose = ({ code, reason }) => {
+      // 1008 is the API rejecting the draft's configuration.
+      if (code === 1008) end(new Error(reason));
+      else end();
+    };
+  }
+
+  connect().catch(end);
+
+  return {
+    end: () => end(),
+    setMuted(next) {
+      muted = next;
+      applyMute();
+    },
+    output,
+    getMicLevel: () => micLevel,
+  };
+}

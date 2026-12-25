@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cartesia Draft Preview</title>
+    <link rel="stylesheet" href="./src/draft-preview/style.css" />
+  </head>
+  <body>
+    <p id="loading" class="loading" role="status">Loading preview…</p>
+    <section id="preview" class="draft-preview" aria-label="Draft preview" hidden>
+      <section id="micCard" class="card" aria-label="Microphone access" hidden>
+        <header>
+          <div class="identity">
+            <span class="mic-tile"><svg><use href="#mic" /></svg></span>
+            <div>
+              <h1 id="micAgent"></h1>
+              <p id="micHelp" class="detail" role="status"></p>
+            </div>
+          </div>
+          <button id="micBtn" type="button" class="action primary"></button>
+        </header>
+      </section>
+
+      <section id="callCard" class="card" aria-label="Call">
+        <header>
+          <div class="identity">
+            <canvas id="orb" aria-hidden="true"></canvas>
+            <div>
+              <h1 id="name"></h1>
+              <div id="idleDetail" class="detail">Draft preview</div>
+              <div id="callDetail" class="detail" hidden>
+                <span id="status" role="status"></span>
+                <span aria-hidden="true">·</span>
+                <span id="elapsed"></span>
+              </div>
+            </div>
+          </div>
+          <button id="previewBtn" type="button" class="action" aria-describedby="previewTip">
+            <svg><use href="#headphones" /></svg><span>Preview</span>
+          </button>
+        </header>
+        <div id="transcript" class="transcript" hidden>
+          <div class="scroller">
+            <div id="viewport" tabindex="0" role="log" aria-live="polite" aria-label="Live call transcript">
+              <div id="turns"></div>
+            </div>
+            <button id="latestBtn" type="button" class="pill latest" inert>
+              <svg><use href="#chevron" /></svg><span>Latest</span>
+            </button>
+          </div>
+        </div>
+        <footer id="controls" hidden>
+          <div id="liveControls" class="live-controls">
+            <span class="control">
+              <button id="muteBtn" type="button" class="round mute" aria-label="Mute" aria-pressed="false">
+                <svg class="on"><use href="#mic" /></svg><svg class="off"><use href="#micMuted" /></svg>
+              </button>
+              <span id="muteCaption" class="detail" aria-hidden="true">Mute</span>
+            </span>
+            <span class="control">
+              <button id="endBtn" type="button" class="round end" aria-label="End call">
+                <svg><use href="#endCall" /></svg>
+              </button>
+              <span class="detail" aria-hidden="true">End</span>
+            </span>
+          </div>
+          <button id="againBtn" type="button" class="action">
+            <svg><use href="#headphones" /></svg><span>Preview</span>
+          </button>
+        </footer>
+      </section>
+
+      <p id="problem" class="problem" role="alert" hidden></p>
+      <div class="handoff">
+        <div>
+          <button id="openBtn" type="button" class="pill open">
+            <span>Open in Playground</span><svg><use href="#external" /></svg>
+          </button>
+          <button id="copyBtn" type="button" class="pill ghost">Copy link</button>
+        </div>
+        <p id="openFailed" class="detail" role="status" hidden>
+          Couldn’t open Playground. Copy the link to open it in your browser.
+        </p>
+        <span id="copyStatus" class="sr-only" role="status"></span>
+      </div>
+    </section>
+    <div id="previewTip" class="tooltip" role="tooltip">Talks in your browser, using your microphone</div>
+
+    <template id="turnTemplate">
+      <div class="turn">
+        <span class="speaker detail" aria-hidden="true">
+          <span class="name"></span>
+          <span class="voice"><span></span><span></span><span></span><span></span></span>
+        </span>
+        <span class="meta detail" aria-hidden="true">
+          <span class="time"></span>
+          <span class="latency"><span>·</span><span class="dot"></span><span class="seconds"></span></span>
+          <span class="interrupted">· Interrupted</span>
+          <span class="ignored">· Ignored during introduction</span>
+        </span>
+        <div class="bubble" aria-hidden="true">
+          <span class="dots"><span></span><span></span><span></span></span>
+          <p><span class="words"></span><span class="caret"></span></p>
+        </div>
+        <!-- Screen readers get the finished turn, not each word as it streams. -->
+        <span class="announcement sr-only"></span>
+        <div class="tools"></div>
+      </div>
+    </template>
+    <template id="toolTemplate">
+      <details class="tool">
+        <summary class="detail">
+          <svg class="succeeded-icon"><use href="#check" /></svg>
+          <svg class="failed-icon"><use href="#warning" /></svg>
+          <span class="tool-name"></span>
+          <span class="tool-failed sr-only"></span>
+          <svg class="chevron"><use href="#chevron" /></svg>
+        </summary>
+        <dl class="detail">
+          <dt>Type</dt>
+          <dd class="type"></dd>
+          <dt>Sent</dt>
+          <dd class="sent"></dd>
+          <dt class="result-label">Got back</dt>
+          <dd class="result"></dd>
+        </dl>
+      </details>
+    </template>
+
+    <svg class="sprite" aria-hidden="true">
+      <symbol id="mic" viewBox="9 9 38 38">
+        <path fill="currentColor" fill-rule="evenodd" d="M16.3633 27.0137C16.3633 34.5559 20.9557 40.7574 26.8359 41.4873V44.4682H29.1632V41.4873C35.0435 40.7577 39.636 34.5561 39.636 27.0137H37.3087C37.3087 33.4403 33.1409 38.65 27.9996 38.65C22.8584 38.65 18.6906 33.4403 18.6906 27.0137H16.3633Z" />
+        <path fill="currentColor" d="M21.0166 20.312C21.0166 15.492 24.1425 11.5847 27.9984 11.5847C31.8543 11.5847 34.9802 15.492 34.9802 20.312V27.1685C34.9802 31.9884 31.8543 35.8958 27.9984 35.8958C24.1425 35.8958 21.0166 31.9884 21.0166 27.1685V20.312Z" />
+      </symbol>
+      <symbol id="micMuted" viewBox="0 0 19 19">
+        <path fill="currentColor" d="M5.42627 9.28076C5.42627 12.1725 7.3014 14.5168 9.61475 14.5171C10.3697 14.5171 11.0774 14.2666 11.689 13.8296L12.5552 14.6958C11.8532 15.2932 11.0294 15.6829 10.1392 15.7935V17.1353H9.09131V15.7935C6.44536 15.4648 4.37842 12.6747 4.37842 9.28076H5.42627ZM9.60303 1.86475C10.5079 1.86475 11.3118 2.23609 11.8804 2.92432C12.4349 3.59581 12.7405 4.53814 12.7495 5.6665H12.7573V9.28076C12.7573 10.1216 12.544 10.8997 12.1841 11.5386L13.0034 12.3579C13.5064 11.494 13.8042 10.431 13.8042 9.28076H14.8521C14.8521 10.7404 14.4679 12.0877 13.8218 13.1763L16.0552 15.4097L15.3696 16.0962L3.65186 4.37842L3.63135 4.3999L2.94482 3.71338L3.65186 3.00635L6.47314 5.82764V5.71729L6.46631 5.71826C6.4635 4.55793 6.7686 3.59668 7.33057 2.9165C7.89844 2.22929 8.70069 1.86491 9.60303 1.86475ZM10.7837 12.9243C10.4225 13.1061 10.0291 13.2084 9.61572 13.2085C7.88055 13.2085 6.47314 11.4497 6.47314 9.28076V8.61377L10.7837 12.9243ZM9.60303 2.76514C8.95733 2.7653 8.41345 3.01836 8.02393 3.48975C7.6351 3.9605 7.37489 4.68378 7.36865 5.6665H11.8491C11.8402 4.69564 11.5778 3.97193 11.186 3.49756C10.7929 3.02178 10.2466 2.76514 9.60303 2.76514Z" />
+      </symbol>
+      <symbol id="endCall" viewBox="0 0 24 24">
+        <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10.1 13.9a14 14 0 0 0 3.732 2.668 1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2 18 18 0 0 1-12.728-5.272" />
+          <path d="M22 2 2 22" />
+          <path d="M4.76 13.582A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 .244.473" />
+        </g>
+      </symbol>
+      <symbol id="chevron" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6" />
+      </symbol>
+      <symbol id="headphones" viewBox="-2.4 -2.4 28.8 28.8">
+        <path fill="currentColor" fill-rule="evenodd" d="M5 10a7 7 0 0 1 14 0v2h-4v11h5a3 3 0 0 0 3-3v-5a3 3 0 0 0-2-2.83V10a9 9 0 1 0-18 0v2.17A3 3 0 0 0 1 15v5a3 3 0 0 0 3 3h5V12H5z" />
+      </symbol>
+      <symbol id="external" viewBox="-2.4 -2.4 28.8 28.8">
+        <path fill="currentColor" fill-rule="evenodd" d="m21.75 10-2.814-2.814-7.875 7.875-2.122-2.121 7.876-7.876L14 2.25l1-1h7.75V9zM10.5 4H1v19h19v-9.5h-3V20H4V7h6.5z" />
+      </symbol>
+      <symbol id="check" viewBox="-2.4 -2.4 28.8 28.8">
+        <path fill="currentColor" fill-rule="evenodd" d="m23.772 4.243-14.5 18.262-9.029-9.096 2.84-2.818 5.856 5.9 11.7-14.735z" />
+      </symbol>
+      <symbol id="warning" viewBox="-2.4 -2.4 28.8 28.8">
+        <path fill="currentColor" fill-rule="evenodd" d="M3.515 3.515a12 12 0 1 1 16.97 16.97 12 12 0 0 1-16.97-16.97M10.5 13V6h3v7zm0 5v-3h3v3z" />
+      </symbol>
+    </svg>
+    <script type="module" src="./src/draft-preview/index.js"></script>
+  </body>
+</html>

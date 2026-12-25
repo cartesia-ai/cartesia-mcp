@@ -1,0 +1,131 @@
+const PITCH_MIN_HZ = 60;
+const PITCH_MAX_HZ = 400;
+/** How strongly the orb reacts to a voice. */
+const REACTIVITY = 0.75;
+const SILENCE = { level: 0, onset: 0, pitch: 0, brightness: 0.5 };
+
+const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+/** How far a value eases toward its target in `dt`. */
+const ease = (dt, duration) => 1 - Math.exp(-dt / duration);
+
+function readSamples(analyser) {
+  const samples = new Float32Array(analyser.fftSize);
+  analyser.getFloatTimeDomainData(samples);
+  return samples;
+}
+
+function rms(samples) {
+  return Math.sqrt(samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length);
+}
+
+/** Loudness of the audio an analyser is hearing, in [0, 1]. */
+export function readLevel(analyser) {
+  return rms(readSamples(analyser));
+}
+
+/** Pitch by normalized autocorrelation, or undefined when quiet or unvoiced. */
+function estimatePitchHz(samples, sampleRate) {
+  if (rms(samples) < 0.02) return undefined;
+  const energyTo = new Float64Array(samples.length + 1);
+  samples.forEach((sample, i) => {
+    energyTo[i + 1] = energyTo[i] + sample * sample;
+  });
+  const energy = energyTo[samples.length];
+
+  const minLag = Math.floor(sampleRate / PITCH_MAX_HZ);
+  const maxLag = Math.min(samples.length - 2, Math.ceil(sampleRate / PITCH_MIN_HZ));
+  const matches = [];
+  for (let lag = minLag; lag <= maxLag; lag++) {
+    let product = 0;
+    for (let i = lag; i < samples.length; i++) product += samples[i] * samples[i - lag];
+    const norm = Math.sqrt(energyTo[samples.length - lag] * (energy - energyTo[lag]));
+    matches.push(product / (norm || 1));
+  }
+  const best = Math.max(...matches);
+  if (best < 0.5) return undefined;
+  // The shortest lag near the peak, or the estimate can drop an octave.
+  return sampleRate / (minLag + matches.findIndex((match) => match >= best - 0.01));
+}
+
+/** Where the spectrum balances, from dull (0) to sparkling (1). */
+function readBrightness(analyser) {
+  const decibels = new Float32Array(analyser.frequencyBinCount);
+  analyser.getFloatFrequencyData(decibels);
+  const hzPerBin = analyser.context.sampleRate / analyser.fftSize;
+  let weighted = 0;
+  let total = 0;
+  decibels.forEach((db, i) => {
+    if (db < -90) return;
+    const magnitude = 10 ** (db / 20);
+    weighted += i * hzPerBin * magnitude;
+    total += magnitude;
+  });
+  if (total === 0) return SILENCE.brightness;
+  return clamp((weighted / total - 200) / 4800, 0, 1);
+}
+
+/**
+ * Returns a reader for the speech features that move the orb. Call it once per
+ * frame with the analyser hearing the voice, or with nothing for silence.
+ */
+export function createSpeechMeter() {
+  const speech = { ...SILENCE, brightness: 0, momentum: 0 };
+  let last = performance.now();
+  let fast = 0;
+  let slow = 0;
+  let usualPitchHz;
+
+  function measure(analyser, dt) {
+    const samples = readSamples(analyser);
+    const level = rms(samples);
+    // A fast average outrunning a slow one marks a syllable's attack.
+    fast += (level - fast) * ease(dt, 0.03);
+    slow += (level - slow) * ease(dt, 0.35);
+
+    let pitch = 0;
+    const pitchHz = estimatePitchHz(samples, analyser.context.sampleRate);
+    if (pitchHz) {
+      usualPitchHz ??= pitchHz;
+      usualPitchHz += (pitchHz - usualPitchHz) * 0.01;
+      pitch = clamp(Math.log2(pitchHz / usualPitchHz) * 2.5, -1, 1);
+    }
+    return {
+      // Speech is only a few hundredths loud, so it is boosted to be seen.
+      level: Math.min(1, level * 11.05) ** 0.62,
+      onset: clamp((fast - slow * 1.1) * 10, 0, 1),
+      pitch,
+      brightness: readBrightness(analyser),
+    };
+  }
+
+  return (analyser) => {
+    const now = performance.now();
+    const dt = clamp((now - last) / 1000, 1e-4, 0.1);
+    last = now;
+    let heard = SILENCE;
+    if (analyser) heard = measure(analyser, dt);
+
+    // Fast attack and slow release, so speech reads as motion, not flicker.
+    let levelDuration = 0.18;
+    if (heard.level > speech.level) levelDuration = 0.04;
+    speech.level += (heard.level - speech.level) * ease(dt, levelDuration);
+    speech.pitch += (heard.pitch - speech.pitch) * ease(dt, 0.08);
+    speech.brightness += (heard.brightness - speech.brightness) * ease(dt, 0.15);
+    speech.onset = Math.max(heard.onset, speech.onset * Math.exp(-dt / 0.09));
+    // Momentum outlasts the voice by a couple of seconds.
+    speech.momentum = Math.min(1, speech.momentum + speech.level * dt * 1.5) * Math.exp(-dt / 2.2);
+
+    // Settle at exactly zero, so the resting loop repeats without a seam.
+    if (speech.level < 0.001) speech.level = 0;
+    if (speech.onset < 0.002) speech.onset = 0;
+    if (Math.abs(speech.pitch) < 0.002) speech.pitch = 0;
+    if (speech.momentum < 0.004) speech.momentum = 0;
+    return {
+      level: speech.level * REACTIVITY,
+      onset: speech.onset * REACTIVITY,
+      pitch: speech.pitch * REACTIVITY,
+      momentum: speech.momentum * REACTIVITY,
+      brightness: speech.brightness,
+    };
+  };
+}
