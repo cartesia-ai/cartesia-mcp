@@ -10,7 +10,7 @@ import typing
 from pathlib import Path
 
 import httpx
-from cartesia import omit
+from cartesia import APIConnectionError, APIStatusError, omit
 from cartesia.types import (
     AttachVoiceAccent,
     Gender,
@@ -45,6 +45,7 @@ from cartesia_mcp.client_headers import get_package_version
 from cartesia_mcp.clients import get_admin_client
 from cartesia_mcp.constants import DEFAULT_MODEL_ID
 from cartesia_mcp.credentials import (
+    get_mcp_oauth_bearer,
     resolve_admin_api_credential,
     resolve_api_credential,
 )
@@ -716,15 +717,39 @@ def list_models(
         (`standard` or `admin`), and `key_description`.
 
         When an admin key is configured, `admin` is that same object for the
-        admin key. Call it first to confirm which organization a request will
-        bill and change, or when a call fails with an auth error. Personal
-        account keys are not supported.
+        admin key, or an `error` if checking that key failed. Call it first to
+        confirm which organization a request will bill and change, or when a call
+        fails with an auth error. Personal account keys are not supported.
         """)
 def whoami() -> dict[str, typing.Any]:
     identity = extra_api.get_whoami(_api_client())
     if resolve_admin_api_credential() is None:
         return identity
-    return {**identity, "admin": extra_api.get_whoami(get_admin_client())}
+    # Admin key can be revoked independently; still return the standard identity.
+    try:
+        admin = extra_api.get_whoami(get_admin_client())
+    except APIStatusError as exc:
+        admin = {"error": f"Admin API key check failed with status {exc.status_code}."}
+    except APIConnectionError:
+        admin = {"error": "Could not reach the Cartesia API to check the admin key."}
+    return {**identity, "admin": admin}
+
+
+# Sent when whoami fails, because the feedback route requires a UUID.
+_UNKNOWN_FEEDBACK_KEY_ID = "00000000-0000-0000-0000-000000000000"
+
+
+def _oauth_session_owner_id() -> str | None:
+    """Clerk org/user id stored on the MCP OAuth access token, if any."""
+    mcp_bearer = get_mcp_oauth_bearer()
+    if mcp_bearer is None:
+        return None
+    from cartesia_mcp.oauth_store import oauth_store
+
+    stored = oauth_store.resolve_mcp_access_token(mcp_bearer)
+    if stored is None or not stored.owner_id:
+        return None
+    return stored.owner_id
 
 
 @mcp.tool(
@@ -766,23 +791,43 @@ def send_feedback(
     secret = internal_secret()
     if secret is None:
         raise RuntimeError("Feedback is not configured on this server.")
-    identity = extra_api.get_whoami(_api_client())
+    # Agents often report auth failures, so a dead API key must not block the report.
+    try:
+        identity = extra_api.get_whoami(
+            _api_client().with_options(timeout=5.0, max_retries=0)
+        )
+        owner_id = identity["org_id"]
+        key_id = identity["key_id"]
+    except (APIStatusError, APIConnectionError):
+        # A raw bearer is only checked for its prefix at the MCP boundary.
+        # Fall back only to an authenticated OAuth session, not an unknown owner.
+        oauth_owner_id = _oauth_session_owner_id()
+        if oauth_owner_id is None:
+            raise ToolError(
+                "Could not verify your identity to submit feedback. "
+                "Sign in to Cartesia MCP or use a valid API key."
+            ) from None
+        owner_id = oauth_owner_id
+        key_id = _UNKNOWN_FEEDBACK_KEY_ID
     body: dict[str, typing.Any] = {
         "category": category,
         "message": message,
-        "owner_id": identity["org_id"],
-        "key_id": identity["key_id"],
+        "owner_id": owner_id,
+        "key_id": key_id,
         "mcp_version": get_package_version(),
     }
     if tool_name is not None:
         body["tool_name"] = tool_name
-    response = httpx.post(
-        feedback_url(),
-        json=body,
-        headers={"Authorization": f"Bearer {secret}"},
-        timeout=10.0,
-    )
-    response.raise_for_status()
+    try:
+        response = httpx.post(
+            feedback_url(),
+            json=body,
+            headers={"Authorization": f"Bearer {secret}"},
+            timeout=10.0,
+        )
+        response.raise_for_status()
+    except httpx.HTTPError:
+        raise ToolError("Feedback submission could not be confirmed.") from None
     return {"submitted": True}
 
 
