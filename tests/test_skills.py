@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
+import re
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
-from cartesia_mcp import skills
+from cartesia_mcp import server, skills
 
 FILES = {
     "cartesia-agents/SKILL.md": "---\nname: cartesia-agents\ndescription: Build agents.\n---\nBody\n",
@@ -73,12 +75,38 @@ def test_parse_frontmatter_rejects_what_it_cannot_read(frontmatter: str) -> None
         skills.parse_frontmatter(f"---\n{frontmatter}\n---\n")["description"]
 
 
-@pytest.mark.skipif(
+needs_bundled_skills = pytest.mark.skipif(
     not any(skills.SKILLS_DIR.glob("*/SKILL.md")), reason="run scripts/fetch_skills.py first"
 )
+
+
+@needs_bundled_skills
 def test_bundled_skills_load() -> None:
     skills._load_skills.cache_clear()
     listed = skills.list_skills()
     assert listed
     for skill in listed:
         assert skills.parse_frontmatter(skills.get_skill(skill["name"]))["name"] == skill["name"]
+
+
+# Names in skills that start like a tool name but aren't tools on this server.
+NOT_TOOLS = {
+    "send_dtmf",  # a Managed Agents system tool
+    "update_state",  # an ElevenLabs feature in the migration skill
+}
+
+
+@needs_bundled_skills
+def test_bundled_skills_only_name_tools_that_exist(monkeypatch) -> None:
+    monkeypatch.setattr("cartesia_mcp.tool_visibility.admin_tools_available", lambda: True)
+    skills._load_skills.cache_clear()
+    tools = {tool.name for tool in asyncio.run(server.mcp.list_tools())}
+    verbs = {name.split("_")[0] for name in tools}
+    unknown = {
+        f"{skill}/{path}: {name}"
+        for skill, files in skills._load_skills().items()
+        for path, text in files.items()
+        for name in re.findall(r"`([a-z]+(?:_[a-z]+)+)`", text)
+        if name.split("_")[0] in verbs and name not in tools | NOT_TOOLS
+    }
+    assert not unknown, f"Skills name tools this server doesn't have: {sorted(unknown)}"
