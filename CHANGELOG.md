@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.27.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.26.1...cartesia-mcp-v1.27.0) (2026-12-26)
+
+
+### Features
+
+* preview agent draft changes with a call in chat ([#268](https://github.com/cartesia-ai/cartesia-mcp/issues/268)) ([487f3f7](https://github.com/cartesia-ai/cartesia-mcp/commit/487f3f790a080b6d02f3554bf9448ad2af665c78))
+
 ## [1.26.1](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.26.0...cartesia-mcp-v1.26.1) (2026-12-25)
 
 
