@@ -26,6 +26,7 @@ from cartesia_mcp.hosted import (
     configure_hosted_oauth_store,
     hosted_enabled,
     hosted_server_kwargs,
+    mcp_resource_url,
     server_public_url,
 )
 from cartesia_mcp.managed_agent_preview import add_managed_agent_preview_resource
@@ -56,7 +57,10 @@ elif CARTESIA_API_KEY:
     configure_stdio_credentials(CARTESIA_API_KEY, CARTESIA_ADMIN_API_KEY)
 
 apps = create_tts_player_apps()
-add_managed_agent_preview_resource(apps)
+if _is_hosted:
+    add_managed_agent_preview_resource(apps, server_url=mcp_resource_url())
+else:
+    add_managed_agent_preview_resource(apps)
 
 mcp = CartesiaMCP(
     SERVER_NAME,

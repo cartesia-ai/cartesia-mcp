@@ -11,6 +11,8 @@ import pytest
 from cartesia import omit
 from mcp.client import Client
 from mcp.client.extension import advertise
+from mcp.server.apps import Apps
+from mcp.server.mcpserver import MCPServer
 
 from cartesia_mcp import managed_agent_preview, server
 from cartesia_mcp.api_version import CARTESIA_VERSION
@@ -33,6 +35,26 @@ def test_card_is_self_contained_and_can_only_reach_the_call_api() -> None:
     assert card.meta["ui"]["permissions"]["microphone"] == {}
     assert card.meta["ui"]["permissions"]["clipboardWrite"] == {}
     assert card.meta["ui"]["csp"]["connectDomains"] == ["wss://api.cartesia.ai"]
+    # Claude rejects a card from a local server that sets a domain.
+    assert "domain" not in card.meta["ui"]
+
+
+def test_hosted_card_sets_the_address_claude_expects() -> None:
+    apps = Apps()
+    managed_agent_preview.add_managed_agent_preview_resource(
+        apps, server_url="https://example.com/mcp"
+    )
+
+    async def read():
+        async with Client(MCPServer("test", extensions=[apps]), extensions=[APPS]) as client:
+            return (await client.read_resource(managed_agent_preview.MANAGED_AGENT_PREVIEW_URI)).contents[0]
+
+    # The example in Claude's docs:
+    # https://claude.com/docs/connectors/building/mcp-apps/getting-started#set-ui-domain-for-claude
+    assert (
+        asyncio.run(read()).meta["ui"]["domain"]
+        == "c3d80a4ed901ee05b21755a88273b4a4.claudemcpcontent.com"
+    )
 
 
 @patch("cartesia_mcp.mcp_app.client")

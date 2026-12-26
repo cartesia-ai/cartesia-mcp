@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from hashlib import sha256
 from importlib import resources
 from typing import Annotated
 from uuid import uuid4
@@ -70,7 +71,15 @@ def load_managed_agent_preview_html() -> str:
     )
 
 
-def add_managed_agent_preview_resource(apps: Apps) -> None:
+def add_managed_agent_preview_resource(
+    apps: Apps, *, server_url: str | None = None
+) -> None:
+    domain = None
+    if server_url is not None:
+        # Claude desktop withholds the microphone from cards without this address.
+        # It must hash the exact connector URL, or Claude shows an error instead.
+        url_hash = sha256(server_url.encode()).hexdigest()[:32]
+        domain = f"{url_hash}.claudemcpcontent.com"
     apps.add_html_resource(
         MANAGED_AGENT_PREVIEW_URI,
         load_managed_agent_preview_html(),
@@ -79,6 +88,7 @@ def add_managed_agent_preview_resource(apps: Apps) -> None:
         description="Inline browser call with a Managed Agent, with any unpublished edits applied.",
         csp=ResourceCsp(connect_domains=["wss://api.cartesia.ai"]),
         permissions=ResourcePermissions(microphone={}, clipboard_write={}),
+        domain=domain,
         prefers_border=False,
     )
 
