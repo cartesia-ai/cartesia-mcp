@@ -291,6 +291,20 @@ def test_delete_event_webhook_uses_v1_route(api: Api) -> None:
     assert agents.delete_event_webhook("agent_webhook_1") == {"success": True}
 
 
+def test_create_agent_calls_description_says_overrides_skip_pre_call_webhook() -> None:
+    tools = {tool.name: tool for tool in asyncio.run(server.mcp.list_tools())}
+    description = tools["create_agent_calls"].description or ""
+    assert "skips the pre-call webhook" in description
+    assert "dynamic_variables" in description
+
+
+def test_webhook_change_descriptions_warn_about_pending_retries() -> None:
+    tools = {tool.name: tool for tool in asyncio.run(server.mcp.list_tools())}
+    for name in ("update_event_webhook", "delete_event_webhook"):
+        assert "pending retries" in (tools[name].description or "")
+    assert "Keep the old webhook enabled" in (tools["update_event_webhook"].description or "")
+
+
 # Evaluation metrics
 
 
@@ -473,6 +487,43 @@ def test_create_agent_calls_sends_destinations_and_variables(api: Api) -> None:
         "ringing_timeout_seconds": 30,
     }
     assert result["calls"][0]["agent_call_id"] == "ac_9"
+
+
+def test_create_agent_calls_sends_config_overrides(api: Api) -> None:
+    api.on(
+        "POST",
+        "/agents/calls",
+        {"calls": [{"number": "+14155550100", "agent_call_id": "ac_9"}]},
+    )
+    overrides = {
+        "initial_message": "Hola",
+        "language": {"primary": "es"},
+        "audio": {"output": {"voice_id": "voice_1"}},
+    }
+
+    agents.create_agent_calls(
+        "agent_1",
+        "pn_1",
+        [{"to_number": "+14155550100", "config_overrides": overrides}],
+    )
+
+    assert _body(api)["outbound_calls"] == [
+        {"to_number": "+14155550100", "config_overrides": overrides}
+    ]
+
+
+def test_only_single_calls_offer_config_overrides() -> None:
+    tools = {tool.name: tool for tool in asyncio.run(server.mcp.list_tools())}
+
+    def item_fields(tool: str, param: str) -> set[str]:
+        schema = tools[tool].input_schema
+        item = schema["properties"][param]["items"]
+        if "$ref" in item:
+            item = schema["$defs"][item["$ref"].rsplit("/", 1)[-1]]
+        return set(item["properties"])
+
+    assert "config_overrides" in item_fields("create_agent_calls", "outbound_calls")
+    assert item_fields("create_call_batch", "recipients") == {"to_number", "dynamic_variables"}
 
 
 def test_cancel_and_delete_agent_call(api: Api) -> None:

@@ -1,5 +1,33 @@
 # Changelog
 
+## [1.26.1](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.26.0...cartesia-mcp-v1.26.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* keep send_feedback and reconnect working after an API key is revoked ([#275](https://github.com/cartesia-ai/cartesia-mcp/issues/275)) ([319f529](https://github.com/cartesia-ai/cartesia-mcp/commit/319f529f0889832c93b8e0610ab648826e71ac38))
+
+## [1.26.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.25.0...cartesia-mcp-v1.26.0) (2026-12-23)
+
+
+### Features
+
+* allow Grok, Muse, Manus, LobeHub and OpenBot OAuth callbacks ([#270](https://github.com/cartesia-ai/cartesia-mcp/issues/270)) ([d7feea9](https://github.com/cartesia-ai/cartesia-mcp/commit/d7feea987e68bb175f9c3c117a671794811a1b93))
+
+## [1.25.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.24.0...cartesia-mcp-v1.25.0) (2026-12-23)
+
+
+### Features
+
+* bump cartesia SDK to 5.8.0 for per-call config overrides ([#261](https://github.com/cartesia-ai/cartesia-mcp/issues/261)) ([4f4046c](https://github.com/cartesia-ai/cartesia-mcp/commit/4f4046c1469c58804965c50beeb1263915d97c5f))
+
+## [1.24.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.23.0...cartesia-mcp-v1.24.0) (2026-12-22)
+
+
+### Features
+
+* allow Elaichi hosted MCP OAuth callback ([#267](https://github.com/cartesia-ai/cartesia-mcp/issues/267)) ([c100e95](https://github.com/cartesia-ai/cartesia-mcp/commit/c100e9502ede039e4f156236fa151b67dc3eab3c))
+
 ## [1.23.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.22.0...cartesia-mcp-v1.23.0) (2026-12-21)
 
 

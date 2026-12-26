@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hmac
 import json
 import logging
@@ -282,6 +283,25 @@ async def oauth_internal_complete(request: Request) -> Response:
             pending_for_client.client_id,
         )
         if not cartesia_credential:
+            return JSONResponse({"error": "credential_not_found"}, status_code=404)
+        from cartesia import APIConnectionError, APIStatusError
+
+        from cartesia_mcp.credential_lifecycle import (
+            validate_reusable_cartesia_credential,
+        )
+
+        try:
+            reusable = await asyncio.to_thread(
+                validate_reusable_cartesia_credential, cartesia_credential
+            )
+        except (APIConnectionError, APIStatusError):
+            return JSONResponse(
+                {"error": "credential_validation_unavailable"},
+                status_code=503,
+            )
+        if not reusable:
+            # Product issues a new key on this error. Keep the cached one: a
+            # concurrent reconnect may already have replaced it.
             return JSONResponse({"error": "credential_not_found"}, status_code=404)
 
     try:

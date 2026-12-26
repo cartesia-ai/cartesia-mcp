@@ -8,6 +8,9 @@ from cartesia import omit
 from cartesia.types.agent_create_params import Config as AgentCreateConfig
 from cartesia.types.agent_update_params import Config as AgentUpdateConfig
 from cartesia.types.agents.call_create_params import OutboundCall
+from cartesia.types.agents.calls.batch_create_params import (
+    Recipient as BatchRecipient,
+)
 from cartesia.types.agents.knowledge_base.document_create_bulk_params import (
     Document as KnowledgeDocumentInput,
 )
@@ -1519,9 +1522,9 @@ def get_event_webhook(
     description=f"""
         Change an event webhook's name, URL, or disabled state. Send only the fields to change.
 
-        Every agent using this webhook picks up the change right away, so confirm it with the user. A disabled webhook receives no requests.
+        Every agent using this webhook picks up the change right away, so confirm it with the user. A new URL also applies to pending retries. A disabled webhook receives no new requests, and pending retries fail while it stays disabled.
 
-        The signing secret can't be changed. To rotate it, have the user create a new webhook at {_PLAYGROUND_WEBHOOKS_URL}, then move agents to it.
+        The signing secret can't be changed. To rotate it, have the user create a new webhook at {_PLAYGROUND_WEBHOOKS_URL} and move agents to it. Keep the old webhook enabled until existing calls and their deliveries finish.
         """,
 )
 def update_event_webhook(
@@ -1559,7 +1562,7 @@ def update_event_webhook(
     description="""
         Permanently delete an event webhook. Confirm its name and URL with the user first.
 
-        The API refuses while a managed agent's current version uses the webhook. Remove it from those agents with `update_agent` first.
+        The API refuses while a managed agent's current version uses the webhook. Remove it from those agents with `update_agent` first. Deleting cancels the webhook's pending retries.
         """,
 )
 def delete_event_webhook(
@@ -2074,6 +2077,13 @@ def delete_phone_provider(
         config, such as the welcome message, instructions, or a per-call
         voicemail message (set `config.system_tools.voicemail_detection.message`
         to `{{voicemail_message}}`; an empty value hangs up without a message).
+        For a managed agent, an entry can also set `config_overrides` to change
+        the agent's settings for that call only, such as `instructions`,
+        `initial_message`, `language` or `audio.output.voice_id`; omitted
+        fields keep the agent's values. Invalid overrides fail only that
+        destination. Setting `config_overrides` skips the pre-call webhook, so
+        also pass any `{{name}}` the initial message uses in that entry's
+        `dynamic_variables`.
         Each result in `calls` has an `agent_call_id` for `get_agent_call`, or
         an `error`. For many numbers use `create_call_batch`.
         """,
@@ -2089,7 +2099,10 @@ def create_agent_calls(
     ],
     outbound_calls: typing.Annotated[
         list[OutboundCall],
-        Field(min_length=1, description="Destinations and per-call dynamic variables."),
+        Field(
+            min_length=1,
+            description="Destinations, each with optional dynamic variables and config overrides.",
+        ),
     ],
     max_call_duration_minutes: typing.Annotated[
         typing.Optional[int],
@@ -2232,7 +2245,7 @@ def create_call_batch(
         str, Field(min_length=1, description="Label for the batch.")
     ],
     recipients: typing.Annotated[
-        list[OutboundCall],
+        list[BatchRecipient],
         Field(min_length=1, description="Destinations and per-call dynamic variables."),
     ],
     scheduled_at: typing.Annotated[
