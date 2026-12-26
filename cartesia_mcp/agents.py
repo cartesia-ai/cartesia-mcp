@@ -20,7 +20,9 @@ from cartesia.types.agents.tool_update_params import ToolUpdateParams
 from cartesia.types.agents.traffic_allocation_update_params import (
     Target as TrafficAllocationTarget,
 )
-from mcp.types import CallToolResult, TextContent
+from mcp.server.apps import client_supports_apps
+from mcp.server.mcpserver import Context
+from mcp.types import CallToolResult
 from pydantic import Field
 
 from cartesia_mcp import extra_api
@@ -29,15 +31,15 @@ from cartesia_mcp.branding import (
     PLAYGROUND_URL,
     playground_agent_url,
 )
-from cartesia_mcp.draft_preview import (
-    DRAFT_PREVIEW_URI,
+from cartesia_mcp.extra_api import (
+    UsageInterval,
+)
+from cartesia_mcp.managed_agent_preview import (
+    MANAGED_AGENT_PREVIEW_URI,
     AgentId,
     Overrides,
     Variables,
-    draft_preview_result,
-)
-from cartesia_mcp.extra_api import (
-    UsageInterval,
+    managed_agent_preview_result,
 )
 from cartesia_mcp.mcp_app import (
     _additive_tool,
@@ -163,32 +165,36 @@ def get_agent(
 
 
 @mcp.tool(
-    annotations=_read_only_tool("Open draft preview"),
-    meta={"ui": {"resourceUri": DRAFT_PREVIEW_URI}, "ui/resourceUri": DRAFT_PREVIEW_URI},
+    annotations=_additive_tool("Preview agent"),
+    meta={
+        "ui": {"resourceUri": MANAGED_AGENT_PREVIEW_URI},
+        "ui/resourceUri": MANAGED_AGENT_PREVIEW_URI,
+    },
     description=(
         "Open an in-chat voice preview for a Managed Agent. Pass proposed edits as config_overrides. "
         "The user starts the browser call from the card. This does not publish edits or dial a phone number."
     ),
 )
-def preview_agent_draft(
+def preview_agent(
     agent_id: AgentId,
     config_overrides: Overrides = None,
     dynamic_variables: Variables = None,
+    start_call: typing.Annotated[
+        bool, Field(description="Set only by the card, when the user starts a call.")
+    ] = False,
+    *,
+    ctx: Context,
 ) -> CallToolResult:
     agent = _api_client().agents.retrieve(agent_id)
-    return draft_preview_result(agent_id, agent.name, config_overrides, dynamic_variables)
-
-
-@mcp.tool(
-    annotations=_additive_tool("Start draft preview call"),
-    meta={"ui": {"resourceUri": DRAFT_PREVIEW_URI, "visibility": ["app"]}},
-    description="Start an authorized browser test session from the Draft Preview card.",
-)
-def start_agent_draft_preview(
-    agent_id: AgentId,
-    config_overrides: Overrides = None,
-    dynamic_variables: Variables = None,
-) -> CallToolResult:
+    result = managed_agent_preview_result(
+        agent_id,
+        agent.name,
+        config_overrides,
+        dynamic_variables,
+        shows_card=client_supports_apps(ctx),
+    )
+    if not start_call:
+        return result
     # The platform authenticates the agent against the current MCP caller and
     # validates the overrides. Only its single-use call credential reaches the app.
     session = _api_client().agents.sessions.create_websocket(
@@ -199,9 +205,8 @@ def start_agent_draft_preview(
     url = httpx.URL(session.url).copy_merge_params(
         {"access_token": session.token, "cartesia_version": CARTESIA_VERSION}
     )
-    return CallToolResult(
-        content=[TextContent(type="text", text="Draft preview call ready.")],
-        _meta={"session": {"url": str(url)}},
+    return result.model_copy(
+        update={"meta": {**(result.meta or {}), "session": {"url": str(url)}}}
     )
 
 

@@ -22,13 +22,13 @@ from cartesia_mcp.credentials import (
     configure_hosted_mode,
     configure_stdio_credentials,
 )
-from cartesia_mcp.draft_preview import add_draft_preview_resource
 from cartesia_mcp.hosted import (
     configure_hosted_oauth_store,
     hosted_enabled,
     hosted_server_kwargs,
     server_public_url,
 )
+from cartesia_mcp.managed_agent_preview import add_managed_agent_preview_resource
 from cartesia_mcp.mcpserver import CartesiaMCP
 from cartesia_mcp.tts_player import create_tts_player_apps
 from cartesia_mcp.utils import (
@@ -56,7 +56,7 @@ elif CARTESIA_API_KEY:
     configure_stdio_credentials(CARTESIA_API_KEY, CARTESIA_ADMIN_API_KEY)
 
 apps = create_tts_player_apps()
-add_draft_preview_resource(apps)
+add_managed_agent_preview_resource(apps)
 
 mcp = CartesiaMCP(
     SERVER_NAME,

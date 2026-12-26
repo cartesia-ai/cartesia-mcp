@@ -1,4 +1,4 @@
-"""Inline MCP App that previews a Managed Agent draft with a browser call."""
+"""Inline MCP App that previews a Managed Agent with a browser call."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from pydantic import ConfigDict, Field, with_config
 
 from cartesia_mcp.branding import playground_agent_url
 
-DRAFT_PREVIEW_URI = "ui://cartesia/draft-preview.html"
+MANAGED_AGENT_PREVIEW_URI = "ui://cartesia/managed-agent-preview.html"
 _PREVIEW_LABELS = {
     "initial_message": "Introduction",
     "initial_message_interruptions": "Introduction interruptions",
@@ -61,35 +61,47 @@ Variables = Annotated[
 ]
 
 
-def load_draft_preview_html() -> str:
+def load_managed_agent_preview_html() -> str:
     """Return the bundled card HTML from package data."""
     return (
         resources.files("cartesia_mcp")
-        .joinpath("static/draft-preview.html")
+        .joinpath("static/managed-agent-preview.html")
         .read_text(encoding="utf-8")
     )
 
 
-def add_draft_preview_resource(apps: Apps) -> None:
+def add_managed_agent_preview_resource(apps: Apps) -> None:
     apps.add_html_resource(
-        DRAFT_PREVIEW_URI,
-        load_draft_preview_html(),
-        name="cartesia-draft-preview",
-        title="Draft preview",
-        description="Inline browser call with a Managed Agent draft.",
+        MANAGED_AGENT_PREVIEW_URI,
+        load_managed_agent_preview_html(),
+        name="cartesia-managed-agent-preview",
+        title="Managed Agent preview",
+        description="Inline browser call with a Managed Agent, with any unpublished edits applied.",
         csp=ResourceCsp(connect_domains=["wss://api.cartesia.ai"]),
         permissions=ResourcePermissions(microphone={}, clipboard_write={}),
         prefers_border=False,
     )
 
 
-def draft_preview_result(
+def managed_agent_preview_result(
     agent_id: str,
     agent_name: str,
     config_overrides: Overrides,
     dynamic_variables: Variables,
+    *,
+    shows_card: bool,
 ) -> CallToolResult:
     url = playground_agent_url(agent_id)
+    # Some apps show cards without reporting support, so this text must not rule one out.
+    text = (
+        f"Nothing was published. The user can talk to the published version of {agent_name} "
+        f"in the Playground, without any proposed edits: {url}"
+    )
+    if shows_card:
+        text = (
+            f"Preview of {agent_name} is ready. "
+            "The user can select Preview in the card to start a call."
+        )
     changes = [
         {
             "id": key,
@@ -103,12 +115,7 @@ def draft_preview_result(
             {"id": "dynamic_variables", "label": "Variables", "included": True}
         )
     return CallToolResult(
-        content=[
-            TextContent(
-                type="text",
-                text=f"Draft preview for {agent_name}. Select Preview in the card to start a call. Open in Playground: {url}",
-            )
-        ],
+        content=[TextContent(type="text", text=text)],
         structured_content={
             "agentId": agent_id,
             "agentName": agent_name,

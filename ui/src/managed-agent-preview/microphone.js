@@ -13,6 +13,10 @@ const STATES = {
   denied: {
     help: "Microphone blocked. Open microphone permissions in your app or browser settings and allow access. Then ask to call again.",
   },
+  dismissed: {
+    help: "Microphone access wasn't allowed. Try again, or check your app or browser settings.",
+    button: "Try again",
+  },
   missing: { help: "Connect a microphone and try again.", button: "Check microphone" },
   system: { help: `Allow your browser in ${systemSettings}.`, button: "Check microphone" },
   busy: { help: "Close the app that's using it, then try again.", button: "Check microphone" },
@@ -50,7 +54,8 @@ export function micIsBlocked() {
 export function showMicError({ name, message }) {
   if (hostBlocksMic()) show("blocked");
   else if (name === "NotAllowedError" && /system/i.test(message)) show("system");
-  else if (name === "NotAllowedError") show("denied");
+  else if (name === "NotAllowedError" && permission?.state === "denied") show("denied");
+  else if (name === "NotAllowedError") show("dismissed");
   else if (name === "NotFoundError" || name === "OverconstrainedError") show("missing");
   else if (name === "NotReadableError" || name === "AbortError") show("busy");
   else show("unavailable");
@@ -80,12 +85,14 @@ export async function watchMicPermission(inCall) {
   permission = await navigator.permissions?.query({ name: "microphone" }).catch(() => undefined);
   const update = () => {
     if (inCall() || micIsBlocked()) return;
-    if (state === "denied") show("ready");
+    if (state === "denied" || state === "dismissed") show("ready");
   };
   update();
   permission?.addEventListener("change", update);
 }
 
 els.micBtn.addEventListener("click", async () => {
-  if (await requestMic()) els.previewBtn.focus({ preventScroll: true });
+  if (!(await requestMic())) return;
+  // Only the one on screen takes focus.
+  for (const button of [els.previewBtn, els.againBtn]) button.focus({ preventScroll: true });
 });

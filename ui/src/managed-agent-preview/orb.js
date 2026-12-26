@@ -1,3 +1,8 @@
+import fragmentShader from "./orb.frag.glsl?raw";
+import vertexShader from "./orb.vert.glsl?raw";
+
+const LOOP_SECONDS = 26;
+const COLOR_COUNT = 5;
 const PITCH_MIN_HZ = 60;
 const PITCH_MAX_HZ = 400;
 /** How strongly the orb reacts to a voice. */
@@ -68,7 +73,7 @@ function readBrightness(analyser) {
  * Returns a reader for the speech features that move the orb. Call it once per
  * frame with the analyser hearing the voice, or with nothing for silence.
  */
-export function createSpeechMeter() {
+function createSpeechMeter() {
   const speech = { ...SILENCE, brightness: 0, momentum: 0 };
   let last = performance.now();
   let fast = 0;
@@ -128,4 +133,72 @@ export function createSpeechMeter() {
       brightness: speech.brightness,
     };
   };
+}
+
+function createProgram(gl) {
+  const program = gl.createProgram();
+  const addShader = (type, source) => {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    gl.attachShader(program, shader);
+  };
+  addShader(gl.VERTEX_SHADER, vertexShader);
+  addShader(gl.FRAGMENT_SHADER, fragmentShader);
+  gl.linkProgram(program);
+  return program;
+}
+
+/** How far to turn the orb's green, in degrees, so different agents tend to look different. */
+function agentHue(agentId) {
+  const sum = [...agentId].reduce((total, char) => total + char.charCodeAt(0), 0);
+  return ((sum % COLOR_COUNT) * 360) / COLOR_COUNT;
+}
+
+/**
+ * Draws an agent's orb on `canvas`, moving with the voice heard by the analyser that
+ * `getAnalyser` returns, if any. Without WebGL the orb is a plain circle.
+ */
+export function drawOrb(canvas, agentId, getAnalyser) {
+  const hue = agentHue(agentId);
+  const readSpeech = createSpeechMeter();
+  const gl = canvas.getContext("webgl2", { antialias: false });
+  if (!gl) {
+    canvas.style.background = `hsl(${138 + hue} 47% 38%)`;
+    canvas.style.borderRadius = "50%";
+    return;
+  }
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const start = performance.now();
+  let program = createProgram(gl);
+
+  function draw(now) {
+    requestAnimationFrame(draw);
+    const speech = readSpeech(getAnalyser());
+    // The canvas has no size while the microphone card is up.
+    if (gl.isContextLost() || !canvas.clientWidth) return;
+
+    const scale = Math.min(devicePixelRatio, 2);
+    const size = Math.round(canvas.clientWidth * scale);
+    if (canvas.width !== size) {
+      canvas.width = size;
+      canvas.height = size;
+    }
+    let phase = (now / 1000 / LOOP_SECONDS) % 1;
+    if (reducedMotion.matches) phase = 0;
+
+    gl.viewport(0, 0, size, size);
+    gl.useProgram(program);
+    const uniform = (name) => gl.getUniformLocation(program, `u_${name}`);
+    gl.uniform1f(uniform("size"), size);
+    const values = { hue: (hue * Math.PI) / 180, phase, time: (now - start) / 1000, ...speech };
+    for (const [name, value] of Object.entries(values)) gl.uniform1f(uniform(name), value);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  canvas.addEventListener("webglcontextlost", (event) => event.preventDefault());
+  canvas.addEventListener("webglcontextrestored", () => {
+    program = createProgram(gl);
+  });
+  requestAnimationFrame(draw);
 }

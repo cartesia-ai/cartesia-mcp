@@ -64,7 +64,7 @@ SDK_TO_TOOL = {
     "agents.phone_numbers.retrieve": "get_phone_number",
     "agents.phone_numbers.update": "update_phone_number",
     "agents.retrieve": "get_agent",
-    "agents.sessions.create_websocket": "start_agent_draft_preview",
+    "agents.sessions.create_websocket": "preview_agent",
     "agents.tools.create": "create_agent_tool",
     "agents.tools.delete": "delete_agent_tool",
     "agents.tools.list": "list_agent_tools",

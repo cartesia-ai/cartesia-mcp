@@ -1,18 +1,13 @@
 import { startAgentCall } from "./agent-call.js";
 import { els, formatTime } from "./dom.js";
-import { followTranscript } from "./follow-transcript.js";
 import { micIsBlocked, showMicError } from "./microphone.js";
-import { readLevel } from "./speech-meter.js";
-import { createTranscriptView } from "./transcript-view.js";
+import { readLevel } from "./orb.js";
+import { createTranscriptView, followTranscript } from "./transcript-view.js";
 import { applyTurnEvent, finishTurns } from "./transcript.js";
 
 const TICK_MS = 50;
 /** Keeps "Speaking" through the natural gaps in speech. */
 const SPEAKING_HOLD_MS = 400;
-
-const CONNECTION_PROBLEM = "Couldn’t connect to the draft.";
-const API_KEY_PROBLEM =
-  "Your Cartesia API key isn’t valid. Update it in your app’s MCP settings.";
 
 let call;
 let muted = false;
@@ -57,6 +52,8 @@ function appendText(parent, className, text) {
 export function startCall(agentName, createSession) {
   if (inCall() || micIsBlocked()) return;
   const startedAt = Date.now();
+  const hadCall = els.turns.children.length > 0;
+  const lastElapsed = els.elapsed.textContent;
   let connection = "Connecting";
   let isReady = false;
   let turns = [];
@@ -101,8 +98,13 @@ export function startCall(agentName, createSession) {
     },
     onMicError(error) {
       close();
-      els.turns.replaceChildren();
-      render("Idle", startedAt);
+      transcript.root.remove();
+      if (hadCall) {
+        render("Call ended", startedAt);
+        els.elapsed.textContent = lastElapsed;
+      } else {
+        render("Idle", startedAt);
+      }
       showMicError(error);
     },
     onEnd(error) {
@@ -116,9 +118,11 @@ export function startCall(agentName, createSession) {
       if (isReady) {
         appendText(transcript.root, "divider detail", `Call ended · ${els.elapsed.textContent}`);
       }
-      els.problem.textContent = CONNECTION_PROBLEM;
-      if (error?.message.includes('"status": 401')) els.problem.textContent = API_KEY_PROBLEM;
       els.problem.hidden = !error;
+      if (!error) return;
+      let problem = "Couldn’t connect to the agent.";
+      if (isReady) problem = "The call was cut off.";
+      els.problem.textContent = `${problem} ${error.message}`.trim();
     },
   });
   const ticker = setInterval(tick, TICK_MS);

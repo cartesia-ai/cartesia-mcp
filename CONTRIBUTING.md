@@ -36,7 +36,7 @@ If commits on `main` are not conventional, release-please will not create a rele
 
 ## Inline UI (MCP Apps)
 
-The `text_to_speech` player and the Draft Preview card live in `ui/` (plain JS, bundled with Vite). Each ships as one self-contained file in `cartesia_mcp/static/`. They are standalone components that other Cartesia UIs do not share code with, so they may drift from them.
+The `text_to_speech` player and the Managed Agent preview card live in `ui/` (plain JS, bundled with Vite). Each ships as one self-contained file in `cartesia_mcp/static/`. They are standalone components that other Cartesia UIs do not share code with, so they may drift from them.
 
 After editing anything in `ui/`:
 

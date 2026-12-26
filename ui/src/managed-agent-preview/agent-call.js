@@ -19,8 +19,8 @@ function readRms(pcm16) {
 }
 
 /**
- * Starts a browser call. `createSession` returns the WebSocket URL to dial. One of
- * `onMicError` or `onEnd` runs once, the latter with an error if the call failed.
+ * Starts a browser call to the WebSocket URL `createSession` returns. `onMicError` or `onEnd`
+ * runs once. If the call failed, `onEnd` gets an error whose message, if any, says why.
  */
 export function startAgentCall({
   createSession,
@@ -45,14 +45,13 @@ export function startAgentCall({
   let socket;
   let ended = false;
 
-  function end(error) {
+  function end(error, report = onEnd) {
     if (ended) return;
     ended = true;
     for (const track of mic?.getTracks() ?? []) track.stop();
     socket?.close(1000);
     void context.close();
-    if (error && !mic) onMicError(error);
-    else onEnd(error);
+    report(error);
   }
 
   function play(pcm16) {
@@ -105,6 +104,18 @@ export function startAgentCall({
     processor.connect(context.destination);
   }
 
+  /** Without an answer, the agent waits for the tool to time out. */
+  function refuseClientTool(toolCallId) {
+    socket.send(
+      JSON.stringify({
+        type: "client_tool_result",
+        tool_call_id: toolCallId,
+        result: "Client tools aren't available in this preview.",
+        is_error: true,
+      }),
+    );
+  }
+
   function handleMessage(message) {
     switch (message.type) {
       case "session_ready":
@@ -122,18 +133,29 @@ export function startAgentCall({
       case "turn_ended":
         onTurnEvent(message);
         return;
+      case "client_tool_call":
+        if (message.expects_response) refuseClientTool(message.tool_call_id);
+        return;
       case "error":
         if (message.fatal) end(new Error(message.message));
     }
   }
 
   async function connect() {
-    mic = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    });
+    try {
+      mic = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+    } catch (error) {
+      end(error, onMicError);
+      return;
+    }
     if (ended) {
       for (const track of mic.getTracks()) track.stop();
       return;
+    }
+    for (const track of mic.getTracks()) {
+      track.addEventListener("ended", () => end(new Error("Your microphone disconnected.")));
     }
     applyMute();
     const workletUrl = URL.createObjectURL(new Blob([workletSource], { type: "text/javascript" }));
@@ -162,12 +184,22 @@ export function startAgentCall({
       );
     };
     socket.onmessage = ({ data }) => {
-      if (!ended) handleMessage(JSON.parse(data));
+      if (ended) return;
+      try {
+        handleMessage(JSON.parse(data));
+      } catch (error) {
+        end(error);
+      }
     };
     socket.onclose = ({ code, reason }) => {
-      // 1008 is the API rejecting the draft's configuration.
+      if (code === 1000 || code === 1005) {
+        // Let the agent's last words finish playing.
+        setTimeout(end, Math.max(0, playUntil - context.currentTime) * 1000);
+        return;
+      }
+      // 1008 is the API rejecting the agent's configuration.
       if (code === 1008) end(new Error(reason));
-      else end();
+      else end(new Error());
     };
   }
 
