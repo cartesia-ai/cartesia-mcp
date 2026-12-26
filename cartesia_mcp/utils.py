@@ -233,7 +233,7 @@ def _wav_encoding(sample_width: int) -> STTEncoding:
 
 def _read_pcm_chunks(file_path: str, *, encoding: STTEncoding, sample_rate: int) -> typing.Iterator[bytes]:
     bytes_per_sample = _BYTES_PER_SAMPLE[encoding]
-    chunk_bytes = max(sample_rate * bytes_per_sample // 10, 1)
+    chunk_bytes = max(sample_rate // 10, 1) * bytes_per_sample
 
     def _iter() -> typing.Iterator[bytes]:
         with open(file_path, "rb") as audio_file:

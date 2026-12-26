@@ -61,3 +61,17 @@ def test_speech_to_text_stream_uses_auto_finalize_websocket(
     mock_client.stt.auto_finalize.websocket.assert_called_once()
     mock_connection.send_raw.assert_called_once_with(b"chunk")
     mock_connection.send.assert_called_once_with({"type": "close"})
+
+
+def test_raw_pcm_chunks_preserve_sample_boundaries(tmp_path: Path) -> None:
+    path = tmp_path / "speech.pcm"
+    audio = bytes(range(256)) * 20
+    path.write_bytes(audio)
+
+    _, _, chunks = server.iter_stt_audio_chunks(
+        str(path), encoding="pcm_s16le", sample_rate=11025
+    )
+    parts = list(chunks)
+    assert len(parts) > 1
+    assert all(len(part) % 2 == 0 for part in parts)
+    assert b"".join(parts) == audio
