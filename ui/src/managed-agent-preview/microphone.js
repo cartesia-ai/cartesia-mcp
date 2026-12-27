@@ -42,11 +42,13 @@ function hostBlocksMic() {
   return !navigator.mediaDevices?.getUserMedia || policy?.allowsFeature("microphone") === false;
 }
 
-/** Says whether access is already known to be off, showing the microphone card if so. */
+/**
+ * Says whether the host never offers the microphone, showing the microphone card if so.
+ * A "denied" permission doesn't count: Claude desktop reports it before anyone has asked.
+ */
 export function micIsBlocked() {
-  if (hostBlocksMic()) show("blocked");
-  else if (permission?.state === "denied") show("denied");
-  else return false;
+  if (!hostBlocksMic()) return false;
+  show("blocked");
   return true;
 }
 
@@ -84,7 +86,7 @@ export async function watchMicPermission(inCall) {
   // Not every browser lets a page ask about the microphone.
   permission = await navigator.permissions?.query({ name: "microphone" }).catch(() => undefined);
   const update = () => {
-    if (inCall() || micIsBlocked()) return;
+    if (inCall() || micIsBlocked() || permission?.state === "denied") return;
     if (state === "denied" || state === "dismissed") show("ready");
   };
   update();
