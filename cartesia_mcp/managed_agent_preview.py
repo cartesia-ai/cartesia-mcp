@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+from hashlib import sha256
 from importlib import resources
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import uuid4
 
 from cartesia.types.agents.session_create_websocket_params import ConfigOverrides
 from mcp.server.apps import Apps, ResourceCsp, ResourcePermissions
+from mcp.server.context import CallNext, HandlerResult, ServerRequestContext
 from mcp.types import CallToolResult, TextContent
 from pydantic import ConfigDict, Field, with_config
 
 from cartesia_mcp.branding import playground_agent_url
+from cartesia_mcp.hosted import mcp_resource_url
+from cartesia_mcp.mcp_host_client import durable_host_client_key, resolve_host_client
 
 MANAGED_AGENT_PREVIEW_URI = "ui://cartesia/managed-agent-preview.html"
 _PREVIEW_LABELS = {
@@ -81,6 +85,37 @@ def add_managed_agent_preview_resource(apps: Apps) -> None:
         permissions=ResourcePermissions(microphone={}, clipboard_write={}),
         prefers_border=False,
     )
+
+
+def _is_claude(ctx: ServerRequestContext[Any, Any]) -> bool:
+    # Claude rejects the address from a local stdio server, which has no HTTP request.
+    if ctx.request is None:
+        return False
+    if ctx.session.client_params is not None:
+        client = ctx.session.client_params.client_info
+    else:
+        client = resolve_host_client(
+            credential_key=durable_host_client_key(ctx.request)
+        )
+    if client is None:
+        return False
+    name = client.name.lower()
+    return "claude" in name or "anthropic" in name
+
+
+async def claude_card_domain_middleware(
+    ctx: ServerRequestContext[Any, Any], call_next: CallNext
+) -> HandlerResult:
+    """Give Claude the card address it needs to allow the microphone. Other apps use `domain` differently."""
+    result = await call_next(ctx)
+    if ctx.method != "resources/read" or not isinstance(result, dict):
+        return result
+    [content] = result["contents"]
+    if content["uri"] == MANAGED_AGENT_PREVIEW_URI and _is_claude(ctx):
+        # Claude shows an error unless this hashes the exact connector URL.
+        url_hash = sha256(mcp_resource_url().encode()).hexdigest()[:32]
+        content["_meta"]["ui"]["domain"] = f"{url_hash}.claudemcpcontent.com"
+    return result
 
 
 def managed_agent_preview_result(

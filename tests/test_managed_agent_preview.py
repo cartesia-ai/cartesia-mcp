@@ -7,14 +7,19 @@ import re
 from unittest.mock import patch
 
 import httpx
+import httpx2
 import pytest
 from cartesia import omit
 from mcp.client import Client
 from mcp.client.extension import advertise
+from mcp.client.streamable_http import streamable_http_client
+from mcp_types import Implementation
 
 from cartesia_mcp import managed_agent_preview, server
 from cartesia_mcp.api_version import CARTESIA_VERSION
 from cartesia_mcp.branding import playground_agent_url
+from cartesia_mcp.hosted import hosted_streamable_http_kwargs
+from cartesia_mcp.mcp_request_log import McpRequestLogMiddleware
 
 APPS = advertise(
     "io.modelcontextprotocol/ui", {"mimeTypes": ["text/html;profile=mcp-app"]}
@@ -33,6 +38,41 @@ def test_card_is_self_contained_and_can_only_reach_the_call_api() -> None:
     assert card.meta["ui"]["permissions"]["microphone"] == {}
     assert card.meta["ui"]["permissions"]["clipboardWrite"] == {}
     assert card.meta["ui"]["csp"]["connectDomains"] == ["wss://api.cartesia.ai"]
+    # Claude rejects a card from a local server that sets a domain.
+    assert "domain" not in card.meta["ui"]
+
+
+# "auto" sends the client's name on every request; "legacy" sends it once, when connecting.
+@pytest.mark.parametrize("mode", ["auto", "legacy"])
+@pytest.mark.parametrize(
+    ("client_name", "domain"),
+    [
+        # The example in Claude's docs:
+        # https://claude.com/docs/connectors/building/mcp-apps/getting-started#set-ui-domain-for-claude
+        ("claude-ai", "c3d80a4ed901ee05b21755a88273b4a4.claudemcpcontent.com"),
+        ("mcp-Anthropic", "c3d80a4ed901ee05b21755a88273b4a4.claudemcpcontent.com"),
+        ("codex", None),
+    ],
+)
+def test_hosted_card_sends_the_claude_address_only_to_claude(
+    monkeypatch, mode, client_name, domain
+) -> None:
+    monkeypatch.setenv("MCP_SERVER_URL", "https://example.com")
+
+    async def read():
+        app = server.mcp.streamable_http_app(**hosted_streamable_http_kwargs())
+        app.add_middleware(McpRequestLogMiddleware)
+        http = httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app),
+            headers={"authorization": f"Bearer sk_car_{client_name}"},
+        )
+        transport = streamable_http_client("http://test/mcp", http_client=http)
+        info = Implementation(name=client_name, version="1")
+        async with server.mcp.session_manager.run(), http:
+            async with Client(transport, mode=mode, client_info=info) as client:
+                return (await client.read_resource(managed_agent_preview.MANAGED_AGENT_PREVIEW_URI)).contents[0]
+
+    assert asyncio.run(read()).meta["ui"].get("domain") == domain
 
 
 @patch("cartesia_mcp.mcp_app.client")

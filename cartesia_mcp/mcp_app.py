@@ -28,7 +28,10 @@ from cartesia_mcp.hosted import (
     hosted_server_kwargs,
     server_public_url,
 )
-from cartesia_mcp.managed_agent_preview import add_managed_agent_preview_resource
+from cartesia_mcp.managed_agent_preview import (
+    add_managed_agent_preview_resource,
+    claude_card_domain_middleware,
+)
 from cartesia_mcp.mcpserver import CartesiaMCP
 from cartesia_mcp.tts_player import create_tts_player_apps
 from cartesia_mcp.utils import (
@@ -66,7 +69,7 @@ mcp = CartesiaMCP(
     icons=server_icons(origin=server_public_url() if _is_hosted else None),
     version=__version__,
     extensions=[apps],
-    middleware=[claude_path_middleware],
+    middleware=[claude_path_middleware, claude_card_domain_middleware],
     **(hosted_server_kwargs() if _is_hosted else {}),
 )
 
