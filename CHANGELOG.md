@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.27.1](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.27.0...cartesia-mcp-v1.27.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* set the preview card address claude needs for the microphone ([#282](https://github.com/cartesia-ai/cartesia-mcp/issues/282)) ([6284c02](https://github.com/cartesia-ai/cartesia-mcp/commit/6284c025d859cb6e7830ecc9b703cb7427fd80c6))
+
 ## [1.27.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.26.1...cartesia-mcp-v1.27.0) (2026-12-26)
 
 
