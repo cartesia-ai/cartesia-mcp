@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.27.2](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.27.1...cartesia-mcp-v1.27.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* ask for the microphone when a preview call starts ([#285](https://github.com/cartesia-ai/cartesia-mcp/issues/285)) ([2346838](https://github.com/cartesia-ai/cartesia-mcp/commit/2346838449faed65d8b97ee960cfa78179fc0e9a))
+
 ## [1.27.1](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.27.0...cartesia-mcp-v1.27.1) (2026-12-27)
 
 
