@@ -2230,6 +2230,15 @@ def get_call_batch(
         `list_phone_numbers`. `target_concurrency_limit` caps simultaneous calls
         and defaults to half the organization's limit. `region` applies to
         SIP-trunk numbers only.
+
+        Each recipient has `to_number` in E.164 format and optional
+        `dynamic_variables`. For a managed agent, a recipient can also set
+        `config_overrides` to change the agent's settings for that call only,
+        the same way as in `create_agent_calls`; omitted fields keep the
+        agent's values. Overrides are validated when the batch is created and
+        again when each call is dialed. Setting `config_overrides` skips the
+        pre-call webhook, so also pass any `{{name}}` the initial message uses
+        in that recipient's `dynamic_variables`.
         """,
 )
 def create_call_batch(
@@ -2246,7 +2255,10 @@ def create_call_batch(
     ],
     recipients: typing.Annotated[
         list[BatchRecipient],
-        Field(min_length=1, description="Destinations and per-call dynamic variables."),
+        Field(
+            min_length=1,
+            description="Destinations, each with optional dynamic variables and config overrides.",
+        ),
     ],
     scheduled_at: typing.Annotated[
         typing.Optional[str],
