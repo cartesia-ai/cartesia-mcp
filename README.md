@@ -110,8 +110,8 @@ Keep this table in sync with `@mcp.tool` registrations in `cartesia_mcp/server.p
 | `delete_agent_tool` | Delete a tool that no agent uses |
 | `list_agent_models` | List Managed Agents LLM ids. Not Sonic or Ink ids from `list_models` |
 | `list_agent_calls` | List a Managed Agent's calls with status, end reason, error, and config version |
-| `get_agent_call` | Debug one call: outcome, variables, and turns with timing and tool calls (`detail=full` for raw JSON) |
-| `get_agent_call_logs` | Runtime log lines for one call (read only; check first when a call fails) |
+| `get_agent_call` | Debug one call (start here when a call fails): outcome, variables, and turns with timing and tool calls (`detail=full` for raw JSON) |
+| `get_agent_call_logs` | Runtime log lines for one call to an agent deployed from code. Managed Agent calls have none |
 | `list_agent_versions` | List a Managed Agent's config versions |
 | `get_agent_version` | Get the config a version (or a call's `agent_version_id`) ran with |
 | `get_agent_traffic_allocation` | Get how an agent's new calls are split across its versions |

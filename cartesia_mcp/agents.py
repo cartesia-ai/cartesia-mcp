@@ -4,7 +4,7 @@ import typing
 from pathlib import Path
 
 import httpx
-from cartesia import omit
+from cartesia import NotFoundError, omit
 from cartesia.types.agent_create_params import Config as AgentCreateConfig
 from cartesia.types.agent_update_params import Config as AgentUpdateConfig
 from cartesia.types.agents.call_create_params import OutboundCall
@@ -25,6 +25,7 @@ from cartesia.types.agents.traffic_allocation_update_params import (
 )
 from mcp.server.apps import client_supports_apps
 from mcp.server.mcpserver import Context
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
 from pydantic import Field
 
@@ -83,6 +84,14 @@ def list_agent_models() -> dict[str, typing.Any]:
 AgentCallDetail = typing.Literal["condensed", "full"]
 PhoneNumberProviderType = typing.Literal["twilio", "cartesia", "sip_trunk"]
 AGENT_CALL_LOGS_MAX_CHARS = 100_000
+# The API's 404 title when the call exists but has no logs; an unknown call differs.
+_CALL_LOGS_NOT_AVAILABLE_TITLE = "Call logs not available"
+_CALL_LOGS_NOT_AVAILABLE_MESSAGE = (
+    "This call has no runtime logs. Managed Agent calls never do, so do not retry: use "
+    "get_agent_call for the outcome, error message, and each tool call's arguments and "
+    "result. For an agent deployed from code, the logs may not be written yet or may "
+    "have expired."
+)
 AGENT_CALLS_WITH_TRANSCRIPTS_MAX_LIMIT = 20
 KNOWLEDGE_FILE_EXTENSIONS = frozenset(
     {
@@ -605,7 +614,7 @@ def list_agent_calls(
         turn's role, text, timing in seconds, interruption, TTS time to first
         byte, and tool calls with arguments and results (long results are
         truncated; `result_chars` is the full length). Pass `detail="full"` for
-        the raw API payload. Runtime log lines are in `get_agent_call_logs`.
+        the raw API payload. Start here when a call failed or a tool did not run.
 
         The agent's current config may have changed since the call. To read
         the config that actually ran, pass `agent_id` and `agent_version_id`
@@ -630,9 +639,9 @@ def get_agent_call(
 @mcp.tool(
     annotations=_read_only_tool("Get agent call logs"),
     description="""
-        Get the runtime log lines for one Managed Agent call. The transcript
-        does not include them. Check these first when a call failed or a tool
-        did not run.
+        Get the runtime log lines for one call to an agent deployed from code.
+        Managed Agent calls have no runtime logs: to debug those, use
+        `get_agent_call`.
 
         Returns up to about 100,000 characters of lines; `truncated` is true
         when later lines were dropped.
@@ -643,7 +652,13 @@ def get_agent_call_logs(
         Field(min_length=1, description="Call ID (`ac_...`) from `list_agent_calls`."),
     ],
 ) -> dict[str, typing.Any]:
-    response = _api_client().agents.calls.logs(call_id)
+    try:
+        response = _api_client().agents.calls.logs(call_id)
+    except NotFoundError as exc:
+        body = exc.body if isinstance(exc.body, dict) else {}
+        if body.get("title") != _CALL_LOGS_NOT_AVAILABLE_TITLE:
+            raise
+        raise ToolError(_CALL_LOGS_NOT_AVAILABLE_MESSAGE) from exc
     kept: list[str] = []
     size = 0
     for line in response.logs:

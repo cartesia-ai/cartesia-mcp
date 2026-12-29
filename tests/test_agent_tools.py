@@ -4,6 +4,7 @@ import json
 import httpx
 import pytest
 from conftest import Api
+from mcp.server.mcpserver.exceptions import ToolError
 
 import cartesia_mcp.agents as agents
 import cartesia_mcp.server as server
@@ -177,6 +178,30 @@ def test_get_agent_call_logs_stops_at_the_character_budget(
     assert result["call_id"] == "ac_1"
     assert result["logs"] == ["abcdef"]
     assert result["truncated"] is True
+
+
+def test_get_agent_call_logs_points_to_get_agent_call_when_there_are_none(api: Api) -> None:
+    api.on(
+        "GET",
+        "/agents/calls/ac_1/logs",
+        {"title": "Call logs not available", "message": "They may not have been generated yet."},
+        status=404,
+    )
+
+    with pytest.raises(ToolError, match="use get_agent_call"):
+        asyncio.run(server.mcp.call_tool("get_agent_call_logs", {"call_id": "ac_1"}))
+
+
+def test_get_agent_call_logs_keeps_the_unknown_call_error(api: Api) -> None:
+    api.on(
+        "GET",
+        "/agents/calls/ac_1/logs",
+        {"title": "Call not found", "message": "The requested call does not exist."},
+        status=404,
+    )
+
+    with pytest.raises(ToolError, match="Call not found"):
+        asyncio.run(server.mcp.call_tool("get_agent_call_logs", {"call_id": "ac_1"}))
 
 
 def test_get_phone_provisioning_usage_reads_the_monthly_quota(api: Api) -> None:
