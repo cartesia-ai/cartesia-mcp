@@ -34,12 +34,13 @@ class GeneratedAudioResult(typing.TypedDict, total=False):
 class DownloadedFileResult(typing.TypedDict):
     """Result of `download_file` / cloud file delivery.
 
-    `download_url` is omitted when link minting fails; it must be nullable so
-    FastMCP structured output still validates.
+    Hosted MCP omits `file_path`: it returns the link without copying the file.
+    Local servers omit `download_url` when link minting fails. Both must be
+    nullable so FastMCP structured output still validates.
     """
 
     file_id: str
-    file_path: str
+    file_path: typing.NotRequired[str | None]
     filename: str
     download_url: typing.NotRequired[str | None]
 
