@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.27.4](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.27.3...cartesia-mcp-v1.27.4) (2026-12-29)
+
+
+### Bug Fixes
+
+* stop sending fields the API rejects in localize_voice ([#291](https://github.com/cartesia-ai/cartesia-mcp/issues/291)) ([41013ff](https://github.com/cartesia-ai/cartesia-mcp/commit/41013ffcf9c6f89291d5f3e282f2ebef45f9ee5f))
+
 ## [1.27.3](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.27.2...cartesia-mcp-v1.27.3) (2026-12-29)
 
 
