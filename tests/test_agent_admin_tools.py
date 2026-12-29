@@ -512,7 +512,7 @@ def test_create_agent_calls_sends_config_overrides(api: Api) -> None:
     ]
 
 
-def test_only_single_calls_offer_config_overrides() -> None:
+def test_single_and_batch_calls_offer_config_overrides() -> None:
     tools = {tool.name: tool for tool in asyncio.run(server.mcp.list_tools())}
 
     def item_fields(tool: str, param: str) -> set[str]:
@@ -523,7 +523,27 @@ def test_only_single_calls_offer_config_overrides() -> None:
         return set(item["properties"])
 
     assert "config_overrides" in item_fields("create_agent_calls", "outbound_calls")
-    assert item_fields("create_call_batch", "recipients") == {"to_number", "dynamic_variables"}
+    assert "config_overrides" in item_fields("create_call_batch", "recipients")
+
+
+def test_create_call_batch_sends_config_overrides(api: Api) -> None:
+    api.on("POST", "/agents/calls/batches", BATCH)
+    overrides = {"initial_message": "Hola", "language": {"primary": "es"}}
+
+    agents.create_call_batch(
+        "agent_1",
+        "pn_1",
+        "Outreach",
+        [
+            {"to_number": "+14155550100"},
+            {"to_number": "+14155550101", "config_overrides": overrides},
+        ],
+    )
+
+    assert _body(api)["recipients"] == [
+        {"to_number": "+14155550100"},
+        {"to_number": "+14155550101", "config_overrides": overrides},
+    ]
 
 
 def test_cancel_and_delete_agent_call(api: Api) -> None:
