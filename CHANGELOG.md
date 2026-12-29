@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.28.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.27.4...cartesia-mcp-v1.28.0) (2026-12-29)
+
+
+### Features
+
+* bump cartesia SDK to 5.9.0 for batch config overrides ([#289](https://github.com/cartesia-ai/cartesia-mcp/issues/289)) ([4fbbf24](https://github.com/cartesia-ai/cartesia-mcp/commit/4fbbf2424fa48e4c3a8667f9d9c94cbe64dfd662))
+
+
+### Bug Fixes
+
+* remove get_agent_call_logs ([#295](https://github.com/cartesia-ai/cartesia-mcp/issues/295)) ([377f608](https://github.com/cartesia-ai/cartesia-mcp/commit/377f608057f7ddaaa91ea30594db8865352899e9))
+* update bundled skills ([#297](https://github.com/cartesia-ai/cartesia-mcp/issues/297)) ([a58f01b](https://github.com/cartesia-ai/cartesia-mcp/commit/a58f01be1860776ab509568222a4a76bd888fe77))
+
 ## [1.27.4](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.27.3...cartesia-mcp-v1.27.4) (2026-12-29)
 
 
