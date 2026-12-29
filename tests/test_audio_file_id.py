@@ -51,7 +51,7 @@ def test_resolve_audio_input_rejects_directory(tmp_path: Path) -> None:
 
 
 @patch("cartesia_mcp.server.save_downloaded_file", return_value=Path("/tmp/download_out.wav"))
-@patch("cartesia_mcp.server.extra_api.download_file_bytes", return_value=b"audio")
+@patch("cartesia_mcp.server.extra_api.stream_file")
 @patch("cartesia_mcp.server.extra_api.get_file_info", return_value={"filename": "out.wav"})
 def test_cloud_file_on_disk_keeps_extension(
     _info: MagicMock,

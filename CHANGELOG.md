@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.27.2](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.27.1...cartesia-mcp-v1.27.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* ask for the microphone when a preview call starts ([#285](https://github.com/cartesia-ai/cartesia-mcp/issues/285)) ([2346838](https://github.com/cartesia-ai/cartesia-mcp/commit/2346838449faed65d8b97ee960cfa78179fc0e9a))
+
+## [1.27.1](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.27.0...cartesia-mcp-v1.27.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* set the preview card address claude needs for the microphone ([#282](https://github.com/cartesia-ai/cartesia-mcp/issues/282)) ([6284c02](https://github.com/cartesia-ai/cartesia-mcp/commit/6284c025d859cb6e7830ecc9b703cb7427fd80c6))
+
+## [1.27.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.26.1...cartesia-mcp-v1.27.0) (2026-12-26)
+
+
+### Features
+
+* preview agent draft changes with a call in chat ([#268](https://github.com/cartesia-ai/cartesia-mcp/issues/268)) ([487f3f7](https://github.com/cartesia-ai/cartesia-mcp/commit/487f3f790a080b6d02f3554bf9448ad2af665c78))
+
 ## [1.26.1](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.26.0...cartesia-mcp-v1.26.1) (2026-12-25)
 
 

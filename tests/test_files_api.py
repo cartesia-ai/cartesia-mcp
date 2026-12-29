@@ -27,13 +27,13 @@ def prod_files_base_url(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @patch("cartesia_mcp.server.save_downloaded_file")
 @patch("cartesia_mcp.server.extra_api.create_file_download_link")
-@patch("cartesia_mcp.server.extra_api.download_file_bytes")
+@patch("cartesia_mcp.server.extra_api.stream_file")
 @patch("cartesia_mcp.server.extra_api.get_file_info")
 @patch("cartesia_mcp.mcp_app.client")
 def test_download_file_returns_url_and_local_path(
     mock_client: MagicMock,
     mock_get_file_info: MagicMock,
-    mock_download_bytes: MagicMock,
+    mock_stream: MagicMock,
     mock_create_link: MagicMock,
     mock_save: MagicMock,
 ) -> None:
@@ -42,14 +42,14 @@ def test_download_file_returns_url_and_local_path(
         "id": "file_abc",
         "filename": "tts-output.pcm",
     }
-    mock_download_bytes.return_value = b"audio-bytes"
+    mock_stream.return_value.__enter__.return_value = [b"audio-bytes"]
     mock_create_link.return_value = "https://files.cartesia.ai/link/link_abc"
     mock_save.return_value = Path("/tmp/download_tts-output.wav")
 
     result = server.download_file("file_abc", format="playback")
 
     mock_get_file_info.assert_called_once_with(mock_client, "file_abc")
-    mock_download_bytes.assert_called_once_with(
+    mock_stream.assert_called_once_with(
         mock_client,
         "file_abc",
         format="playback",
@@ -59,7 +59,8 @@ def test_download_file_returns_url_and_local_path(
         server.OUTPUT_DIRECTORY,
         file_id="file_abc",
         filename="tts-output.wav",
-        content=b"audio-bytes",
+        chunks=[b"audio-bytes"],
+        max_bytes=None,
     )
     assert result == {
         "file_id": "file_abc",
@@ -128,7 +129,7 @@ def test_text_to_speech_save_returns_file_id_when_link_fails(
 
 
 @patch("cartesia_mcp.server.save_downloaded_file")
-@patch("cartesia_mcp.server.extra_api.download_file_bytes")
+@patch("cartesia_mcp.server.extra_api.stream_file")
 @patch("cartesia_mcp.server.extra_api.get_file_info")
 @patch(
     "cartesia_mcp.server.extra_api.create_file_download_link",
@@ -139,12 +140,12 @@ def test_download_file_returns_local_path_when_link_fails(
     mock_client: MagicMock,
     _mock_cloud_url: MagicMock,
     mock_get_file_info: MagicMock,
-    mock_download_bytes: MagicMock,
+    mock_stream: MagicMock,
     mock_save: MagicMock,
 ) -> None:
     _ = mock_client
     mock_get_file_info.return_value = {"id": "file_abc", "filename": "clip.wav"}
-    mock_download_bytes.return_value = b"audio-bytes"
+    mock_stream.return_value.__enter__.return_value = [b"audio-bytes"]
     mock_save.return_value = Path("/tmp/download_clip.wav")
 
     result = server.download_file("file_abc")
@@ -264,9 +265,15 @@ def test_with_download_format_appends_query() -> None:
     ) == "https://files.cartesia.ai/link/link_abc?format=playback"
 
 
+def _drain_file(client: Cartesia, file_id: str) -> None:
+    with extra_api.stream_file(client, file_id) as chunks:
+        for _ in chunks:
+            pass
+
+
 @pytest.mark.parametrize(
     ("fetch", "endpoint"),
-    [(extra_api.get_file_info, "info"), (extra_api.download_file_bytes, "download")],
+    [(extra_api.get_file_info, "info"), (_drain_file, "download")],
 )
 def test_file_id_stays_inside_files_path(
     fetch: Callable[[Cartesia, str], object],
@@ -321,7 +328,7 @@ def test_save_downloaded_file_uses_safe_filename(tmp_path) -> None:
         str(tmp_path),
         file_id="file_abc",
         filename="../evil/name.wav",
-        content=b"data",
+        chunks=[b"data"],
     )
 
     assert output.parent == tmp_path
@@ -349,7 +356,7 @@ def test_save_downloaded_file_playback_pcm_saved_as_wav(tmp_path) -> None:
         str(tmp_path),
         file_id="file_abc",
         filename=local_name,
-        content=b"RIFF....WAVE",
+        chunks=[b"RIFF....WAVE"],
     )
 
     assert output.suffix == ".wav"

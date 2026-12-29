@@ -34,9 +34,15 @@ fix: skip blank admin env in smoke test
 
 If commits on `main` are not conventional, release-please will not create a release PR. You can still cut a release manually with a `release: x.y.z` PR that updates `pyproject.toml`, `cartesia_mcp/__init__.py`, `.release-please-manifest.json`, and `CHANGELOG.md`.
 
-## `text_to_speech` player (MCP App)
+## Bundled skills
 
-The inline player lives in `ui/` (plain JS, bundled with Vite) and ships as one self-contained file, `cartesia_mcp/static/tts-player.html`. It is a standalone component that other Cartesia UIs do not share code with, so it may drift from them.
+`list_skills` and `get_skill` serve the skills from [cartesia-ai/skills](https://github.com/cartesia-ai/skills), pinned by `SKILLS_REF` in `scripts/fetch_skills.py`. Every hour, the `Bump Skills` workflow opens a PR that moves the pin to the latest skills on `main`, and merges it if the tests pass. Run the workflow by hand to ship a skill sooner.
+
+When a skill depends on a tool change, merge and deploy the tool change here first, then merge the skill. The tests fail if a skill names a tool this server doesn't have. If the name isn't meant to be a tool on this server, add it to `NOT_TOOLS` in `tests/test_skills.py`.
+
+## Inline UI (MCP Apps)
+
+The `text_to_speech` player and the Managed Agent preview card live in `ui/` (plain JS, bundled with Vite). Each ships as one self-contained file in `cartesia_mcp/static/`. They are standalone components that other Cartesia UIs do not share code with, so they may drift from them.
 
 After editing anything in `ui/`:
 
@@ -44,7 +50,7 @@ After editing anything in `ui/`:
 cd ui
 npm ci
 npm test
-npm run build   # rewrites cartesia_mcp/static/tts-player.html
+npm run build   # rewrites the HTML in cartesia_mcp/static/
 ```
 
 Commit the rebuilt HTML with your change. The `tts player ui` CI job fails if it is stale.

@@ -27,7 +27,7 @@ def test_save_downloaded_file_unique_under_concurrency(tmp_path):
             str(tmp_path),
             file_id="file_abc",
             filename="clip.wav",
-            content=b"audio",
+            chunks=[b"audio"],
         )
 
     with ThreadPoolExecutor(max_workers=8) as pool:
