@@ -85,6 +85,7 @@ OUT_OF_SCOPE = {
     "agents.knowledge_base.documents.create": "Single-document create; `create_knowledge_documents` covers one or many.",
     "agents.phone_numbers.providers.create": "Linking needs the provider's credentials, which belong in the Playground, not a tool call.",
     "agents.managed_webhooks.create": "Create returns the signing secret, so users create webhooks in the Playground.",
+    "agents.managed_webhooks.send_test_event": "New in SDK 5.9.0 and not exposed as a tool yet.",
     "agents.models.retrieve": "Single-model lookup; `list_agent_models` returns the catalog.",
     "agents.sessions.create_webrtc": "A coding agent cannot join a live WebRTC session.",
     "agents.webhooks.create": LEGACY_WEBHOOKS,

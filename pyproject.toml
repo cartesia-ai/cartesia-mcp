@@ -1,11 +1,11 @@
 [project]
 name = "cartesia-mcp"
-version = "1.27.3"
+version = "1.27.4"
 description = "The official Cartesia MCP server"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
-    "cartesia[websockets]>=5.8.0,<6",
+    "cartesia[websockets]>=5.9.0,<6",
     "cryptography>=44.0.0",
     "httpx>=0.28.1",
     "mcp[cli]>=2,<3",
