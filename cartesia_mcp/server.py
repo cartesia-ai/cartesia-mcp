@@ -14,12 +14,9 @@ import httpx
 from cartesia import APIConnectionError, APIStatusError, omit
 from cartesia.types import (
     AttachVoiceAccent,
-    Gender,
     GenderPresentation,
     GenerationConfigParam,
     ListAccentsResponse,
-    LocalizeDialect,
-    LocalizeTargetLanguage,
     OutputFormatContainer,
     STTEncoding,
     STTTranscribeResponse,
@@ -639,7 +636,10 @@ def text_to_speech(
 @mcp.tool(
     annotations=_additive_tool("Localize voice"),
     description="""
-        Create a new voice from an existing voice localized to a new language and dialect.
+        Create a new voice from an existing voice, localized to a new language and dialect.
+
+        `accent` sets both: call `list_accents` and pass the `id` of an entry for the
+        target language where `is_localizable` is true.
         """)
 def localize_voice(
     voice_id: typing.Annotated[
@@ -656,29 +656,14 @@ def localize_voice(
     ],
     accent: typing.Annotated[
         VoiceAccent,
-        Field(description="Catalog accent id from GET /accents (for example `mexican` or `parisian`). Display names are rejected on this API version."),
+        Field(description="Accent `id` from `list_accents` where `is_localizable` is true (for example `mexican` or `parisian`). Sets the target language and dialect. Display names are rejected on this API version."),
     ],
-    language: typing.Annotated[
-        LocalizeTargetLanguage,
-        Field(description="Target language to localize the voice to. Distinct from TTS SupportedLanguage."),
-    ],
-    original_speaker_gender: typing.Annotated[
-        Gender,
-        Field(description="Gender of the speaker in the source voice."),
-    ],
-    dialect: typing.Annotated[
-        typing.Optional[LocalizeDialect],
-        Field(description="Dialect allowlist for English, Spanish, Portuguese, and French."),
-    ] = None,
 ) -> VoiceMetadata:
     return _api_client().voices.localize(
         voice_id=voice_id,
         name=name,
         description=description,
         accent=accent,
-        language=language,
-        original_speaker_gender=original_speaker_gender,
-        dialect=dialect,
     )
 
 
@@ -1585,9 +1570,9 @@ def clone_and_localize(file_id: str, name: str, target_language: str) -> str:
     return (
         f"Call `clone_voice` with file_id={file_id!r}, name={name!r}, and the clip's language.\n"
         "Call `list_accents` and choose an accent `id` for "
-        f"{target_language!r}.\n"
-        f"Call `localize_voice` on the new voice with language={target_language!r} and that "
-        "accent, then generate a short sample with `text_to_speech` in the target language."
+        f"{target_language!r} where `is_localizable` is true.\n"
+        "Call `localize_voice` on the new voice with that accent, then generate a short "
+        "sample with `text_to_speech` in the target language."
     )
 
 

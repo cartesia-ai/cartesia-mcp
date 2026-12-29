@@ -361,8 +361,6 @@ def main() -> int:
             name=localized_name,
             description="Temporary localized voice from MCP test",
             accent="mexican",
-            language="es",
-            original_speaker_gender="male",
         ),
     )
     if loc_result:
