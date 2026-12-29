@@ -23,7 +23,6 @@ SDK_TO_TOOL = {
     "agents.calls.create": "create_agent_calls",
     "agents.calls.delete": "delete_agent_call",
     "agents.calls.list": "list_agent_calls",
-    "agents.calls.logs": "get_agent_call_logs",
     "agents.calls.retrieve": "get_agent_call",
     "agents.create": "create_agent",
     "agents.delete": "delete_agent",
@@ -82,6 +81,7 @@ SDK_TO_TOOL = {
 
 OUT_OF_SCOPE = {
     "agents.calls.download_audio": "Call audio is binary WAV; this server does not proxy recordings.",
+    "agents.calls.logs": "Only Line SDK deployments write call logs; Managed Agent calls return 404.",
     "agents.knowledge_base.documents.create": "Single-document create; `create_knowledge_documents` covers one or many.",
     "agents.phone_numbers.providers.create": "Linking needs the provider's credentials, which belong in the Playground, not a tool call.",
     "agents.managed_webhooks.create": "Create returns the signing secret, so users create webhooks in the Playground.",

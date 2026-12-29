@@ -23,7 +23,6 @@ CLAUDE_TOOLS = frozenset(
         "clear_agent_traffic_allocation",
         "list_agent_calls",
         "get_agent_call",
-        "get_agent_call_logs",
         "create_agent_calls",
         "cancel_agent_call",
         "delete_agent_call",

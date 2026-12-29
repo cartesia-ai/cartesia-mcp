@@ -585,7 +585,7 @@ _TOOLS_CALL = {
     "jsonrpc": "2.0",
     "id": 1,
     "method": "tools/call",
-    "params": {"name": "get_agent_call_logs", "arguments": {}},
+    "params": {"name": "get_agent_call", "arguments": {}},
 }
 
 
