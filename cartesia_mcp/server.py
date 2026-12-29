@@ -3,6 +3,7 @@ Cartesia MCP Server
 """
 
 import argparse
+import contextlib
 import json
 import logging
 import os
@@ -13,12 +14,9 @@ import httpx
 from cartesia import APIConnectionError, APIStatusError, omit
 from cartesia.types import (
     AttachVoiceAccent,
-    Gender,
     GenderPresentation,
     GenerationConfigParam,
     ListAccentsResponse,
-    LocalizeDialect,
-    LocalizeTargetLanguage,
     OutputFormatContainer,
     STTEncoding,
     STTTranscribeResponse,
@@ -81,12 +79,15 @@ from cartesia_mcp.mcp_app import (
     _require_admin_client,
     mcp,
 )
+from cartesia_mcp.mcp_session_guard import report_upstream_error
 from cartesia_mcp.tts_player import text_to_speech_ui_meta
 from cartesia_mcp.utils import (
+    cloud_file_too_large_error,
     coerce_null_voice_locales,
     create_output_file,
     cursor_page_to_result,
     iter_stt_audio_chunks,
+    max_cloud_file_bytes,
     resolve_local_download_filename,
     save_downloaded_file,
     start_output_directory_cleanup,
@@ -194,19 +195,69 @@ def _write_audio_output(
     return str(output_file)
 
 
-def _try_create_download_link(
+def _download_link_error(exc: Exception) -> str:
+    """Why link creation failed, using only the status and public API message."""
+    reason = "unexpected error"
+    if isinstance(exc, APIStatusError):
+        reason = f"HTTP {exc.status_code}"
+        body = exc.body if isinstance(exc.body, dict) else {}
+        message = body.get("message")
+        if exc.status_code < 500 and isinstance(message, str) and message.strip():
+            reason = f"{reason}: {message.strip()}"
+    elif isinstance(exc, APIConnectionError):
+        reason = "could not reach the Cartesia files API"
+    return (
+        f"The file is saved, but its download link could not be created ({reason}). "
+        "Do not generate the audio again; call download_file with this file_id to "
+        "retry the link."
+    )
+
+
+def _add_download_link(
+    result: GeneratedAudioResult | DownloadedFileResult,
     file_id: str,
     *,
+    tool: str,
     format: typing.Optional[DownloadFormat] = None,
-) -> typing.Optional[str]:
-    """Mint a time-limited public download link; None if POST /links fails."""
+) -> None:
+    """Set ``download_url`` to a time-limited public link, or ``download_url_error``.
+
+    The file itself is already saved, so a link failure must not fail the tool.
+    """
     try:
-        link_url = extra_api.create_file_download_link(
-            _api_client(), file_id
+        link_url = extra_api.create_file_download_link(_api_client(), file_id)
+        result["download_url"] = extra_api.with_download_format(link_url, format)
+    except Exception as exc:
+        status = exc.status_code if isinstance(exc, APIStatusError) else None
+        if isinstance(exc, (APIStatusError, APIConnectionError)):
+            report_upstream_error(tool, status)
+        logger.warning(
+            json.dumps(
+                {
+                    "event": "mcp_download_link_failed",
+                    "tool": tool,
+                    "status": status,
+                    "error": type(exc).__name__,
+                },
+                separators=(",", ":"),
+            )
         )
-        return extra_api.with_download_format(link_url, format)
-    except Exception:
-        return None
+        result["download_url_error"] = _download_link_error(exc)
+
+
+def _download_filename(
+    metadata: dict[str, typing.Any],
+    file_id: str,
+    format: typing.Optional[DownloadFormat],
+) -> str:
+    filename = metadata.get("filename")
+    if not isinstance(filename, str) or not filename.strip():
+        filename = file_id
+    return resolve_local_download_filename(
+        filename,
+        file_id,
+        as_wav=format == "playback",
+    )
 
 
 def _cloud_file_on_disk(
@@ -214,25 +265,32 @@ def _cloud_file_on_disk(
     *,
     format: typing.Optional[DownloadFormat] = None,
 ) -> tuple[Path, str]:
-    """Download a cloud file onto this MCP server. Returns ``(path, filename)``."""
+    """Stream a cloud file onto this MCP server. Returns ``(path, filename)``.
+
+    Hosted MCP shares its disk between callers, so it refuses files over
+    ``max_cloud_file_bytes()``. A local server writes to the user's own disk.
+    """
     sdk_client = _api_client()
     metadata = extra_api.get_file_info(sdk_client, file_id)
-    filename = metadata.get("filename")
-    if not isinstance(filename, str) or not filename.strip():
-        filename = file_id
+    max_bytes = max_cloud_file_bytes() if _is_hosted else None
+    size = metadata.get("size")
+    if max_bytes is not None and isinstance(size, int) and size > max_bytes:
+        raise cloud_file_too_large_error(max_bytes)
 
-    local_filename = resolve_local_download_filename(
-        filename,
-        file_id,
-        as_wav=format == "playback",
-    )
-    content = extra_api.download_file_bytes(sdk_client, file_id, format=format)
-    output_path = save_downloaded_file(
-        _caller_output_directory(),
-        file_id=file_id,
-        filename=local_filename,
-        content=content,
-    )
+    local_filename = _download_filename(metadata, file_id, format)
+    try:
+        with extra_api.stream_file(sdk_client, file_id, format=format) as chunks:
+            output_path = save_downloaded_file(
+                _caller_output_directory(),
+                file_id=file_id,
+                filename=local_filename,
+                chunks=chunks,
+                # The reported size can be missing or differ from what is sent.
+                max_bytes=max_bytes,
+            )
+    except httpx.HTTPError as exc:
+        # The SDK only wraps errors raised before the body starts.
+        raise ToolError("The file download was interrupted. Try again.") from exc
     return output_path, local_filename
 
 
@@ -384,20 +442,51 @@ def _resolve_audio_input(
     )
 
 
+@contextlib.contextmanager
+def _audio_input(
+    file_path: typing.Optional[str],
+    file_id: typing.Optional[str],
+    *,
+    tool: str,
+) -> typing.Iterator[str]:
+    """Yield a local path for an audio input.
+
+    Hosted callers never learn the path of a ``file_id`` copy, so it is deleted
+    after use instead of filling the shared disk until the TTL purge.
+    """
+    source = _resolve_audio_input(file_path, file_id, tool=tool)
+    is_cloud_copy = bool(file_id and file_id.strip())
+    try:
+        yield source
+    finally:
+        if _is_hosted and is_cloud_copy:
+            Path(source).unlink(missing_ok=True)
+
+
 def _deliver_cloud_file(
     file_id: str,
     *,
     format: typing.Optional[DownloadFormat] = None,
 ) -> DownloadedFileResult:
+    if _is_hosted:
+        # Clients cannot read this server's disk, so never fetch the content. The
+        # link is the whole result: let a failure to mint it reach the caller.
+        sdk_client = _api_client()
+        metadata = extra_api.get_file_info(sdk_client, file_id)
+        link_url = extra_api.create_file_download_link(sdk_client, file_id)
+        return {
+            "file_id": file_id,
+            "filename": _download_filename(metadata, file_id, format),
+            "download_url": extra_api.with_download_format(link_url, format),
+        }
+
     output_path, local_filename = _cloud_file_on_disk(file_id, format=format)
     delivered: DownloadedFileResult = {
         "file_id": file_id,
         "file_path": str(output_path),
         "filename": local_filename,
     }
-    download_url = _try_create_download_link(file_id, format=format)
-    if download_url is not None:
-        delivered["download_url"] = download_url
+    _add_download_link(delivered, file_id, tool="download_file", format=format)
     return delivered
 
 
@@ -414,7 +503,8 @@ def _deliver_cloud_file(
         whose disk is not this server. `download_url` is a browser link. On the local
         server, `file_path` is a copy under `OUTPUT_DIRECTORY` (or `output_path`). On
         hosted MCP with `save=true` (the default), `file_path` is omitted — use
-        `file_id` / `download_url` instead.
+        `file_id` / `download_url` instead. If the link cannot be created,
+        `download_url_error` says why; the audio is still saved.
         """)
 def text_to_speech(
     transcript: typing.Annotated[
@@ -539,16 +629,17 @@ def text_to_speech(
     }
     if file_path is not None:
         saved["file_path"] = file_path
-    download_url = _try_create_download_link(file_id)
-    if download_url is not None:
-        saved["download_url"] = download_url
+    _add_download_link(saved, file_id, tool="text_to_speech")
     return with_player_fields(saved)
 
 
 @mcp.tool(
     annotations=_additive_tool("Localize voice"),
     description="""
-        Create a new voice from an existing voice localized to a new language and dialect.
+        Create a new voice from an existing voice, localized to a new language and dialect.
+
+        `accent` sets both: call `list_accents` and pass the `id` of an entry for the
+        target language where `is_localizable` is true.
         """)
 def localize_voice(
     voice_id: typing.Annotated[
@@ -565,29 +656,14 @@ def localize_voice(
     ],
     accent: typing.Annotated[
         VoiceAccent,
-        Field(description="Catalog accent id from GET /accents (for example `mexican` or `parisian`). Display names are rejected on this API version."),
+        Field(description="Accent `id` from `list_accents` where `is_localizable` is true (for example `mexican` or `parisian`). Sets the target language and dialect. Display names are rejected on this API version."),
     ],
-    language: typing.Annotated[
-        LocalizeTargetLanguage,
-        Field(description="Target language to localize the voice to. Distinct from TTS SupportedLanguage."),
-    ],
-    original_speaker_gender: typing.Annotated[
-        Gender,
-        Field(description="Gender of the speaker in the source voice."),
-    ],
-    dialect: typing.Annotated[
-        typing.Optional[LocalizeDialect],
-        Field(description="Dialect allowlist for English, Spanish, Portuguese, and French."),
-    ] = None,
 ) -> VoiceMetadata:
     return _api_client().voices.localize(
         voice_id=voice_id,
         name=name,
         description=description,
         accent=accent,
-        language=language,
-        original_speaker_gender=original_speaker_gender,
-        dialect=dialect,
     )
 
 
@@ -906,7 +982,7 @@ def clone_voice(
     ],
     file_path: typing.Annotated[
         typing.Optional[str],
-        Field(description="Absolute path on this MCP server. Must exist; hosted MCP only accepts files this server wrote for you in this account (from `download_file` or `save=false` TTS)."),
+        Field(description="Absolute path on this MCP server. Must exist; hosted MCP only accepts files this server wrote for you in this account (from `save=false` TTS)."),
     ] = None,
     file_id: typing.Annotated[
         typing.Optional[str],
@@ -927,10 +1003,12 @@ def clone_voice(
         ),
     ] = None,
 ) -> VoiceMetadata:
-    source = _resolve_audio_input(file_path, file_id, tool="clone_voice")
     clone_kwargs: dict[str, typing.Any] = {}
     _merge_extra_body(clone_kwargs, {"mode": mode})
-    with open(source, "rb") as clip:
+    with (
+        _audio_input(file_path, file_id, tool="clone_voice") as source,
+        open(source, "rb") as clip,
+    ):
         return _api_client().voices.clone(
             clip=clip,
             name=name,
@@ -1193,7 +1271,7 @@ def _speech_to_text_stream(
 def speech_to_text(
     file_path: typing.Annotated[
         typing.Optional[str],
-        Field(description="Absolute path on this MCP server. Must exist; hosted MCP only accepts files this server wrote for you in this account (from `download_file` or `save=false` TTS)."),
+        Field(description="Absolute path on this MCP server. Must exist; hosted MCP only accepts files this server wrote for you in this account (from `save=false` TTS)."),
     ] = None,
     mode: typing.Annotated[
         SttMode,
@@ -1224,10 +1302,18 @@ def speech_to_text(
         Field(description="Cartesia cloud file id. The server downloads it. Use this from hosted clients."),
     ] = None,
 ) -> STTTranscribeResponse:
-    source = _resolve_audio_input(file_path, file_id, tool="speech_to_text")
     stt_model = _resolve_stt_model(mode, model)
-    if mode == "stream":
-        return _speech_to_text_stream(
+    with _audio_input(file_path, file_id, tool="speech_to_text") as source:
+        if mode == "stream":
+            return _speech_to_text_stream(
+                file_path=source,
+                model=stt_model,
+                language=language,
+                encoding=encoding,
+                sample_rate=sample_rate,
+                timestamp_granularities=timestamp_granularities,
+            )
+        return _speech_to_text_batch(
             file_path=source,
             model=stt_model,
             language=language,
@@ -1235,23 +1321,16 @@ def speech_to_text(
             sample_rate=sample_rate,
             timestamp_granularities=timestamp_granularities,
         )
-    return _speech_to_text_batch(
-        file_path=source,
-        model=stt_model,
-        language=language,
-        encoding=encoding,
-        sample_rate=sample_rate,
-        timestamp_granularities=timestamp_granularities,
-    )
 
 
 @mcp.tool(
     annotations=_additive_tool("Download file"),
     description="""
-        Fetch a Cartesia cloud-stored file by ID. Returns a 24-hour `download_url` for
-        hosted and remote clients. Also writes a copy to `OUTPUT_DIRECTORY` on the MCP
-        server host (for local `uvx` or server-side `speech_to_text` in the same session).
-        On hosted MCP those local copies are under a temp directory and purged after a TTL.
+        Fetch a Cartesia cloud-stored file by ID. Returns a 24-hour `download_url`.
+        A local server (`uvx`) also writes a copy to `OUTPUT_DIRECTORY` and returns its
+        `file_path`; if the link cannot be created, `download_url_error` says why.
+        Hosted MCP returns only the link. To transcribe or clone from the file, pass its
+        `file_id` to `speech_to_text` or `clone_voice`.
         
         Use the `file_id` from a prior `text_to_speech` call (`save=true`, the default)
         or from playground TTS history.
@@ -1491,9 +1570,9 @@ def clone_and_localize(file_id: str, name: str, target_language: str) -> str:
     return (
         f"Call `clone_voice` with file_id={file_id!r}, name={name!r}, and the clip's language.\n"
         "Call `list_accents` and choose an accent `id` for "
-        f"{target_language!r}.\n"
-        f"Call `localize_voice` on the new voice with language={target_language!r} and that "
-        "accent, then generate a short sample with `text_to_speech` in the target language."
+        f"{target_language!r} where `is_localizable` is true.\n"
+        "Call `localize_voice` on the new voice with that accent, then generate a short "
+        "sample with `text_to_speech` in the target language."
     )
 
 

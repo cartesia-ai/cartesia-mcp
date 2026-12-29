@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.27.4](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.27.3...cartesia-mcp-v1.27.4) (2026-12-29)
+
+
+### Bug Fixes
+
+* stop sending fields the API rejects in localize_voice ([#291](https://github.com/cartesia-ai/cartesia-mcp/issues/291)) ([41013ff](https://github.com/cartesia-ai/cartesia-mcp/commit/41013ffcf9c6f89291d5f3e282f2ebef45f9ee5f))
+
+## [1.27.3](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.27.2...cartesia-mcp-v1.27.3) (2026-12-29)
+
+
+### Bug Fixes
+
+* explain why a download link is missing ([#277](https://github.com/cartesia-ai/cartesia-mcp/issues/277)) ([e1458e5](https://github.com/cartesia-ai/cartesia-mcp/commit/e1458e50e647a623a2553568c232ee3ca56ad8b4))
+* stop loading whole cloud files into memory ([#288](https://github.com/cartesia-ai/cartesia-mcp/issues/288)) ([0bacb34](https://github.com/cartesia-ai/cartesia-mcp/commit/0bacb34f3354f6794d82cb21c76a8c751661bb4d))
+
 ## [1.27.2](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.27.1...cartesia-mcp-v1.27.2) (2026-12-28)
 
 

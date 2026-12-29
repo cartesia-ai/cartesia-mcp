@@ -9,11 +9,13 @@ Files helpers call the Cartesia files service (override with `CARTESIA_FILES_BAS
 
 from __future__ import annotations
 
+import contextlib
 import os
 import typing
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
-from cartesia import Cartesia
+import httpx
+from cartesia import Cartesia, Stream
 from cartesia._utils import path_template
 
 from cartesia_mcp.config import env_or_none
@@ -25,6 +27,7 @@ DownloadFormat = typing.Literal["playback"]
 DEFAULT_FILES_BASE_URL = "https://files.cartesia.ai"
 DEFAULT_DOWNLOAD_LINK_LIFETIME_HOURS = 24
 CARTESIA_FILE_ID_HEADER = "cartesia-file-id"
+DOWNLOAD_CHUNK_BYTES = 1024 * 1024
 
 
 def files_base_url() -> str:
@@ -86,20 +89,34 @@ def get_file_info(client: Cartesia, file_id: str) -> dict[str, typing.Any]:
     )
 
 
-def download_file_bytes(
+@contextlib.contextmanager
+def stream_file(
     client: Cartesia,
     file_id: str,
     *,
     format: typing.Optional[DownloadFormat] = None,
-) -> bytes:
+) -> typing.Iterator[typing.Iterator[bytes]]:
+    """Yield a cloud file's content in chunks.
+
+    Files can be larger than the server's memory, so there is deliberately no
+    helper that returns the whole content as bytes.
+    """
     params: dict[str, str] = {}
     if format is not None:
         params["format"] = format
-    return client.get(
+    response = client.get(
         _files_url(path_template("/files/{file_id}/download", file_id=file_id)),
-        cast_to=bytes,
+        cast_to=httpx.Response,
         options={"params": params},
+        stream=True,
+        stream_cls=Stream[httpx.Response],
     )
+    # With stream=True the SDK hands back the unread httpx.Response for this cast_to.
+    response = typing.cast(httpx.Response, response)
+    try:
+        yield response.iter_bytes(DOWNLOAD_CHUNK_BYTES)
+    finally:
+        response.close()
 
 
 ModelCapability = typing.Literal["tts", "stt"]
