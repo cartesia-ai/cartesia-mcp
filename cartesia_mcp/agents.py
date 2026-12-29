@@ -82,7 +82,6 @@ def list_agent_models() -> dict[str, typing.Any]:
 
 AgentCallDetail = typing.Literal["condensed", "full"]
 PhoneNumberProviderType = typing.Literal["twilio", "cartesia", "sip_trunk"]
-AGENT_CALL_LOGS_MAX_CHARS = 100_000
 AGENT_CALLS_WITH_TRANSCRIPTS_MAX_LIMIT = 20
 KNOWLEDGE_FILE_EXTENSIONS = frozenset(
     {
@@ -605,7 +604,7 @@ def list_agent_calls(
         turn's role, text, timing in seconds, interruption, TTS time to first
         byte, and tool calls with arguments and results (long results are
         truncated; `result_chars` is the full length). Pass `detail="full"` for
-        the raw API payload. Runtime log lines are in `get_agent_call_logs`.
+        the raw API payload.
 
         The agent's current config may have changed since the call. To read
         the config that actually ran, pass `agent_id` and `agent_version_id`
@@ -625,37 +624,6 @@ def get_agent_call(
     if detail == "full":
         return call
     return condense_agent_call(call)
-
-
-@mcp.tool(
-    annotations=_read_only_tool("Get agent call logs"),
-    description="""
-        Get the runtime log lines for one Managed Agent call. The transcript
-        does not include them. Check these first when a call failed or a tool
-        did not run.
-
-        Returns up to about 100,000 characters of lines; `truncated` is true
-        when later lines were dropped.
-        """)
-def get_agent_call_logs(
-    call_id: typing.Annotated[
-        str,
-        Field(min_length=1, description="Call ID (`ac_...`) from `list_agent_calls`."),
-    ],
-) -> dict[str, typing.Any]:
-    response = _api_client().agents.calls.logs(call_id)
-    kept: list[str] = []
-    size = 0
-    for line in response.logs:
-        if size + len(line) > AGENT_CALL_LOGS_MAX_CHARS:
-            break
-        kept.append(line)
-        size += len(line)
-    return {
-        **response.to_dict(mode="json"),
-        "logs": kept,
-        "truncated": len(kept) < len(response.logs),
-    }
 
 
 @mcp.tool(

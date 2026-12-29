@@ -162,23 +162,6 @@ def test_list_agent_calls_with_transcripts_caps_the_page_size(api: Api) -> None:
     assert api.requests == []
 
 
-def test_get_agent_call_logs_stops_at_the_character_budget(
-    api: Api, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(agents, "AGENT_CALL_LOGS_MAX_CHARS", 10)
-    api.on(
-        "GET",
-        "/agents/calls/ac_1/logs",
-        {"call_id": "ac_1", "logs": ["abcdef", "ghijkl", "m"], "updated_at": "2026-11-01T00:00:00Z"},
-    )
-
-    result = agents.get_agent_call_logs("ac_1")
-
-    assert result["call_id"] == "ac_1"
-    assert result["logs"] == ["abcdef"]
-    assert result["truncated"] is True
-
-
 def test_get_phone_provisioning_usage_reads_the_monthly_quota(api: Api) -> None:
     api.on(
         "GET",
