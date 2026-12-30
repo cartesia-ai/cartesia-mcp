@@ -1,7 +1,7 @@
 """Audio uploads from a user's computer to Cartesia cloud storage.
 
 Hosted MCP cannot read the user's files, and audio does not fit in a tool call.
-``create_upload`` returns a command the agent runs to send one file straight to
+``create_file_upload`` returns a command the agent runs to send one file straight to
 the files service. The tool that uses the audio then completes the upload.
 """
 
@@ -17,7 +17,7 @@ from cartesia import APIConnectionError, APIStatusError, Cartesia, NotFoundError
 from mcp.server.mcpserver.exceptions import ToolError
 
 from cartesia_mcp import extra_api
-from cartesia_mcp.custom_types import CreateUploadResult
+from cartesia_mcp.custom_types import CreateFileUploadResult
 
 UploadPurpose = typing.Literal["voice_clone", "transcription"]
 
@@ -54,7 +54,7 @@ def _format_mb(size: int) -> str:
 def _too_large_error(size: int, limit: int) -> ToolError:
     return ToolError(
         f"The file is {_format_mb(size)}, over the {_format_mb(limit)} limit. "
-        "Call create_upload again with a shorter or compressed version."
+        "Call create_file_upload again with a shorter or compressed version."
     )
 
 
@@ -64,7 +64,7 @@ def create_audio_upload(
     filename: str,
     size_bytes: int,
     purpose: UploadPurpose,
-) -> CreateUploadResult:
+) -> CreateFileUploadResult:
     if "/" in filename or "\\" in filename:
         raise ToolError("Pass only the file's name as filename, without its folder.")
     content_type = CONTENT_TYPES.get(PurePosixPath(filename).suffix.lstrip(".").lower())
@@ -111,14 +111,14 @@ def complete_audio_upload(
     except NotFoundError as exc:
         raise ToolError(
             "This upload_id was not found or has expired. If the upload was already "
-            "used, pass its file_id instead. Otherwise call create_upload again."
+            "used, pass its file_id instead. Otherwise call create_file_upload again."
         ) from exc
 
     parts = status["parts"]
     if not parts:
         raise ToolError(
             "No audio has been received for this upload. Run the upload_command from "
-            "create_upload, check that it succeeds, then retry with the same upload_id."
+            "create_file_upload, check that it succeeds, then retry with the same upload_id."
         )
     size = sum(part["size"] for part in parts)
     limit = MAX_UPLOAD_BYTES[purpose]
@@ -137,7 +137,7 @@ def complete_audio_upload(
     ):
         raise ToolError(
             f"The clip is {duration_ms / 1000:.1f} seconds long. Voice cloning needs at "
-            "least 5 seconds, and 10 or more is better. Call create_upload again with a "
+            "least 5 seconds, and 10 or more is better. Call create_file_upload again with a "
             "longer recording."
         )
     return file["id"]

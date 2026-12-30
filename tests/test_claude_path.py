@@ -24,7 +24,7 @@ from cartesia_mcp.hosted import claude_path_routes, hosted_server_kwargs
 from cartesia_mcp.mcpserver import CartesiaMCP
 
 # Audio generation, which the Claude directory bars.
-NEVER_ON_CLAUDE = frozenset({"text_to_speech", "speech_to_text", "clone_voice", "localize_voice", "create_upload"})
+NEVER_ON_CLAUDE = frozenset({"text_to_speech", "speech_to_text", "clone_voice", "localize_voice", "create_file_upload"})
 # "auto" connects with server/discover (2026-07-28); "legacy" with the initialize handshake.
 MODES = ["legacy", "auto"]
 

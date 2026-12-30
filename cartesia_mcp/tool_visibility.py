@@ -9,7 +9,7 @@ from cartesia_mcp.credentials import (
 
 ADMIN_ONLY_TOOLS = frozenset({"get_credit_usage", "get_agent_usage"})
 # A local server reads the user's files through `file_path`.
-HOSTED_ONLY_TOOLS = frozenset({"create_upload"})
+HOSTED_ONLY_TOOLS = frozenset({"create_file_upload"})
 
 
 def admin_tools_available() -> bool:

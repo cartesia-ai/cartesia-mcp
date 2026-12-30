@@ -49,7 +49,7 @@ from cartesia_mcp.credentials import (
     resolve_api_credential,
 )
 from cartesia_mcp.custom_types import (
-    CreateUploadResult,
+    CreateFileUploadResult,
     DeletePronunciationDictResult,
     DeleteVoiceResult,
     DownloadedFileResult,
@@ -302,7 +302,7 @@ def _cloud_file_on_disk(
             raise
         raise ToolError(
             "This file's upload is not finished. Pass the upload_id from "
-            "create_upload instead of file_id."
+            "create_file_upload instead of file_id."
         ) from exc
     except httpx.HTTPError as exc:
         # The SDK only wraps errors raised before the body starts.
@@ -442,7 +442,7 @@ def _resolve_audio_input(
             message = (
                 f"Path '{path}' was not found on the MCP server. The hosted Cartesia "
                 "MCP server (mcp.cartesia.ai) cannot read files on the user's "
-                "computer. Call create_upload to upload the file, then pass its "
+                "computer. Call create_file_upload to upload the file, then pass its "
                 "upload_id here. For a file already in Cartesia, pass its file_id."
             )
             if tool == "clone_voice":
@@ -459,7 +459,7 @@ def _resolve_audio_input(
             raise ToolError(f"'{path}' is not a file.")
         return str(resolved.resolve())
     raise ToolError(
-        "Pass upload_id (from create_upload, hosted MCP only), file_id (a Cartesia "
+        "Pass upload_id (from create_file_upload, hosted MCP only), file_id (a Cartesia "
         "cloud file) or file_path (an absolute path on this MCP server)."
     )
 
@@ -986,7 +986,7 @@ def delete_voice_accent(
 
 
 @mcp.tool(
-    annotations=_additive_tool("Create audio upload"),
+    annotations=_additive_tool("Create file upload"),
     description="""
         Upload an audio file from the user's computer so `clone_voice` or `speech_to_text` can use it. You need a shell or another way to send an HTTP request.
 
@@ -1000,7 +1000,7 @@ def delete_voice_accent(
 
         If you cannot run commands, do not call this. To clone a voice, send the user to https://play.cartesia.ai/voices/create/clone instead.
         """)
-def create_upload(
+def create_file_upload(
     filename: typing.Annotated[
         str,
         Field(min_length=1, max_length=255, description="The file's name with its extension, without the folder (for example `me.wav`)."),
@@ -1013,7 +1013,7 @@ def create_upload(
         UploadPurpose,
         Field(description="`voice_clone` for `clone_voice`, `transcription` for `speech_to_text`."),
     ],
-) -> CreateUploadResult:
+) -> CreateFileUploadResult:
     if not _is_hosted:
         raise ToolError(
             "This MCP server runs on the user's computer. Pass the file's absolute path "
@@ -1035,7 +1035,7 @@ def create_upload(
         
         Stability mode clones are more stable, but may not sound as similar to the source clip. For these, use an audio clip 10-20 seconds long.
         
-        Pass exactly one of `upload_id`, `file_id` or `file_path`. `file_path` is an absolute path on the machine running this server, so it only reaches the user's files with a local server (`uvx`), or files this server wrote earlier in the session. Hosted MCP cannot read files on the user's computer: call `create_upload` with `purpose="voice_clone"`, upload the recording, then pass its `upload_id`. For a clip already in their Cartesia account, pass its `file_id`. If you cannot run commands, send them to https://play.cartesia.ai/voices/create/clone to clone from a recording.
+        Pass exactly one of `upload_id`, `file_id` or `file_path`. `file_path` is an absolute path on the machine running this server, so it only reaches the user's files with a local server (`uvx`), or files this server wrote earlier in the session. Hosted MCP cannot read files on the user's computer: call `create_file_upload` with `purpose="voice_clone"`, upload the recording, then pass its `upload_id`. For a clip already in their Cartesia account, pass its `file_id`. If you cannot run commands, send them to https://play.cartesia.ai/voices/create/clone to clone from a recording.
         """)
 def clone_voice(
     name: typing.Annotated[
@@ -1074,7 +1074,7 @@ def clone_voice(
     ] = None,
     upload_id: typing.Annotated[
         typing.Optional[str],
-        Field(description="Id from `create_upload`, after the upload command succeeded. Hosted MCP only."),
+        Field(description="Id from `create_file_upload`, after the upload command succeeded. Hosted MCP only."),
     ] = None,
 ) -> VoiceMetadata:
     clone_kwargs: dict[str, typing.Any] = {}
@@ -1339,7 +1339,7 @@ def _speech_to_text_stream(
         **Pricing:** See [STT pricing](https://docs.cartesia.ai/pricing#speech-to-text).
         
         Pass exactly one of `upload_id`, `file_id` or `file_path`. On hosted MCP, for a
-        file on the user's computer, call `create_upload` with `purpose="transcription"`,
+        file on the user's computer, call `create_file_upload` with `purpose="transcription"`,
         upload the file, then pass its `upload_id`. For a file already in Cartesia, pass
         the `file_id` from `text_to_speech` or `download_file`. `file_path` is an absolute
         path on this MCP server and must exist, so do not pass a path from the agent
@@ -1380,7 +1380,7 @@ def speech_to_text(
     ] = None,
     upload_id: typing.Annotated[
         typing.Optional[str],
-        Field(description="Id from `create_upload`, after the upload command succeeded. Hosted MCP only."),
+        Field(description="Id from `create_file_upload`, after the upload command succeeded. Hosted MCP only."),
     ] = None,
 ) -> STTTranscribeResponse:
     stt_model = _resolve_stt_model(mode, model)

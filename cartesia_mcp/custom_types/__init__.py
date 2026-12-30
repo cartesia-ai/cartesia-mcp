@@ -4,7 +4,7 @@ from .pronunciation import (
     PronunciationDictItemParams,
 )
 from .tool_results import (
-    CreateUploadResult,
+    CreateFileUploadResult,
     DeleteVoiceResult,
     DownloadedFileResult,
     GeneratedAudioResult,
@@ -13,7 +13,7 @@ from .tool_results import (
 from .tool_type import ToolType
 
 __all__ = [
-    "CreateUploadResult",
+    "CreateFileUploadResult",
     "DeletePronunciationDictResult",
     "DownloadedFileResult",
     "GeneratedAudioResult",

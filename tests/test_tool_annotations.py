@@ -83,7 +83,7 @@ def test_additive_tools():
         "text_to_speech",
         "localize_voice",
         "clone_voice",
-        "create_upload",
+        "create_file_upload",
         "add_voice_accents",
         "create_pronunciation_dict",
         "create_agent",

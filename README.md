@@ -83,7 +83,7 @@ Keep this table in sync with `@mcp.tool` registrations in `cartesia_mcp/server.p
 | Tool | Description |
 |------|-------------|
 | `text_to_speech` | Convert text to audio; optional `output_path` (local server), speed, volume, emotion, and pronunciation dict. Default `save=true` returns `file_id` and a 24h `download_url`. |
-| `create_upload` | Hosted only: get a one-file upload command, so `clone_voice` or `speech_to_text` can use audio from your computer |
+| `create_file_upload` | Hosted only: get a one-file upload command, so `clone_voice` or `speech_to_text` can use audio from your computer |
 | `speech_to_text` | Transcribe audio from `upload_id`, `file_id` or a server `file_path` (`mode=batch` default, or `mode=stream`) |
 | `list_voices` | List available voices (filter by language, search, gender, etc.) |
 | `get_voice` | Fetch metadata for a voice by ID |
@@ -263,9 +263,9 @@ With the local server (`uvx` / stdio), `text_to_speech` also accepts `output_pat
 
 `speech_to_text` and `clone_voice` take one of:
 
-- **`upload_id`** — audio on your computer, for hosted MCP (`mcp.cartesia.ai`). The agent calls `create_upload`, runs the `curl` command it returns, then passes the `upload_id`. The command sends the file straight to Cartesia storage with a token that expires after 6 hours and works only for that upload. Formats: flac, m4a, mp3, mpga, oga, ogg, wav, webm. Limits: 16.7 MB and at least 5 seconds for `clone_voice`, 100 MB for `speech_to_text`. The file stays in your Cartesia storage, so later calls can pass its `file_id`.
+- **`upload_id`** — audio on your computer, for hosted MCP (`mcp.cartesia.ai`). The agent calls `create_file_upload`, runs the `curl` command it returns, then passes the `upload_id`. The command sends the file straight to Cartesia storage with a token that expires after 6 hours and works only for that upload. Formats: flac, m4a, mp3, mpga, oga, ogg, wav, webm. Limits: 16.7 MB and at least 5 seconds for `clone_voice`, 100 MB for `speech_to_text`. The file stays in your Cartesia storage, so later calls can pass its `file_id`.
 - **`file_id`** — a Cartesia cloud file from `text_to_speech` (`save=true`) or `download_file`. Use this on hosted MCP (`mcp.cartesia.ai`). The server downloads the bytes. A path on the agent machine will not be found.
-- **`file_path`** — an absolute path on the machine running MCP that must exist. Use this with local `uvx`, or pass a `file_path` from `download_file` / `save=false` TTS in the same hosted session. On hosted MCP, only files the server wrote for the same API key are accepted; any other path (missing, client-local like `/Users/...`, written for another account, or elsewhere on the server) returns a validation error telling you to use `create_upload` or `file_id`.
+- **`file_path`** — an absolute path on the machine running MCP that must exist. Use this with local `uvx`, or pass a `file_path` from `download_file` / `save=false` TTS in the same hosted session. On hosted MCP, only files the server wrote for the same API key are accepted; any other path (missing, client-local like `/Users/...`, written for another account, or elsewhere on the server) returns a validation error telling you to use `create_file_upload` or `file_id`.
 
 `download_url` is a 24-hour browser link. It is not an input to those tools.
 

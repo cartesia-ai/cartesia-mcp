@@ -48,7 +48,7 @@ class DownloadedFileResult(typing.TypedDict):
     download_url_error: typing.NotRequired[str | None]
 
 
-class CreateUploadResult(typing.TypedDict):
+class CreateFileUploadResult(typing.TypedDict):
     upload_id: str
     file_id: str
     upload_command: str

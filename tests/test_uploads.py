@@ -65,7 +65,7 @@ def _clone(**kwargs: typing.Any) -> typing.Any:
     ("purpose", "files_purpose"),
     [("voice_clone", "voice-clone"), ("transcription", "original-audio-clip")],
 )
-def test_create_upload_returns_a_runnable_command(
+def test_create_file_upload_returns_a_runnable_command(
     api: Api, purpose: typing.Any, files_purpose: str
 ) -> None:
     api.on(
@@ -75,7 +75,7 @@ def test_create_upload_returns_a_runnable_command(
         201,
     )
 
-    result = server.create_upload("it's $(me).WAV", 1024, purpose)
+    result = server.create_file_upload("it's $(me).WAV", 1024, purpose)
 
     assert json.loads(api.last.content) == {
         "filename": "it's $(me).WAV",
@@ -111,27 +111,27 @@ def test_create_upload_returns_a_runnable_command(
         ("clip.wav", 100_000_001, "transcription", "100.0 MB limit"),
     ],
 )
-def test_create_upload_rejects_files_the_tools_cannot_use(
+def test_create_file_upload_rejects_files_the_tools_cannot_use(
     api: Api, filename: str, size: int, purpose: typing.Any, message: str
 ) -> None:
     with pytest.raises(ToolError, match=message):
-        server.create_upload(filename, size, purpose)
+        server.create_file_upload(filename, size, purpose)
     assert api.requests == []
 
 
-def test_create_upload_is_hosted_only(api: Api, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_create_file_upload_is_hosted_only(api: Api, monkeypatch: pytest.MonkeyPatch) -> None:
     def names() -> set[str]:
         return {tool.name for tool in asyncio.run(server.mcp.list_tools())}
 
-    assert "create_upload" not in names()
+    assert "create_file_upload" not in names()
     monkeypatch.setattr(
         "cartesia_mcp.tool_visibility.hosted_mode_configured", lambda: True
     )
-    assert "create_upload" in names()
+    assert "create_file_upload" in names()
 
     monkeypatch.setattr(server, "_is_hosted", False)
     with pytest.raises(ToolError, match="file_path"):
-        server.create_upload("clip.wav", 1, "voice_clone")
+        server.create_file_upload("clip.wav", 1, "voice_clone")
     assert api.requests == []
 
 
@@ -221,11 +221,11 @@ def test_file_id_of_an_unfinished_upload(api: Api) -> None:
         _clone(file_id="file_1")
 
 
-def test_local_path_on_hosted_points_to_create_upload() -> None:
-    with pytest.raises(ToolError, match="create_upload") as clone:
+def test_local_path_on_hosted_points_to_create_file_upload() -> None:
+    with pytest.raises(ToolError, match="create_file_upload") as clone:
         _clone(file_path="/Users/me/clip.wav")
     assert "play.cartesia.ai/voices/create/clone" in str(clone.value)
-    with pytest.raises(ToolError, match="create_upload") as transcribe:
+    with pytest.raises(ToolError, match="create_file_upload") as transcribe:
         server.speech_to_text(file_path="/Users/me/clip.wav")
     assert "voices/create/clone" not in str(transcribe.value)
 
@@ -241,7 +241,7 @@ def test_logs_leave_out_the_token_and_filename(
     )
     arguments = {"filename": "secret-name.wav", "size_bytes": 1, "purpose": "voice_clone"}
     with caplog.at_level(logging.INFO):
-        result = asyncio.run(server.mcp.call_tool("create_upload", arguments))
+        result = asyncio.run(server.mcp.call_tool("create_file_upload", arguments))
     assert isinstance(result, CallToolResult) and TOKEN in str(result)
     assert TOKEN not in caplog.text
     assert "secret-name" not in caplog.text
