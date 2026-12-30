@@ -87,7 +87,7 @@ Keep this table in sync with `@mcp.tool` registrations in `cartesia_mcp/server.p
 | `speech_to_text` | Transcribe audio from `upload_id`, `file_id` or a server `file_path` (`mode=batch` default, or `mode=stream`) |
 | `list_voices` | List available voices (filter by language, search, gender, etc.) |
 | `get_voice` | Fetch metadata for a voice by ID |
-| `clone_voice` | Clone a voice from `upload_id`, `file_id` or a server `file_path`, after confirming the speaker's consent |
+| `clone_voice` | Clone a voice from `upload_id`, `file_id` or a server `file_path` |
 | `update_voice` | Update a cloned voice's name or description |
 | `delete_voice` | Delete a cloned voice |
 | `localize_voice` | Adapt a voice to another language or dialect |

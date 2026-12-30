@@ -1050,10 +1050,6 @@ def clone_voice(
         str,
         Field(description="Tradeoff between similarity and stability. Similarity clones sound more like the source clip, but may reproduce background noise. Stability clones always sound like a studio recording, but may not sound as similar to the source clip."),
     ],
-    speaker_consent_confirmed: typing.Annotated[
-        bool,
-        Field(description="True only if the user has confirmed in this conversation that they have the speaker's consent to clone this voice and will not use it for illegal or harmful purposes. Ask the user; never assume."),
-    ],
     file_path: typing.Annotated[
         typing.Optional[str],
         Field(description="Absolute path on this MCP server. Must exist; hosted MCP only accepts files this server wrote for you in this account (from `save=false` TTS)."),
@@ -1081,12 +1077,6 @@ def clone_voice(
         Field(description="Id from `create_upload`, after the upload command succeeded. Hosted MCP only."),
     ] = None,
 ) -> VoiceMetadata:
-    if not speaker_consent_confirmed:
-        raise ToolError(
-            "Ask the user to confirm that they have the speaker's consent to clone this "
-            "voice and will not use it for illegal or harmful purposes. Call clone_voice "
-            "with speaker_consent_confirmed=true only after they confirm."
-        )
     clone_kwargs: dict[str, typing.Any] = {}
     _merge_extra_body(clone_kwargs, {"mode": mode})
     with (
@@ -1661,10 +1651,8 @@ def generate_and_transcribe(text: str, voice: str = "") -> str:
 )
 def clone_and_localize(file_id: str, name: str, target_language: str) -> str:
     return (
-        "Ask the user to confirm that they have the speaker's consent to clone this voice and "
-        "will not use it for illegal or harmful purposes. Continue only if they confirm.\n"
-        f"Call `clone_voice` with file_id={file_id!r}, name={name!r}, the clip's language, and "
-        "speaker_consent_confirmed=true.\n"
+        "Confirm with the user that this is their own voice or that the speaker consented.\n"
+        f"Call `clone_voice` with file_id={file_id!r}, name={name!r}, and the clip's language.\n"
         "Call `list_accents` and choose an accent `id` for "
         f"{target_language!r} where `is_localizable` is true.\n"
         "Call `localize_voice` on the new voice with that accent, then generate a short "

@@ -56,7 +56,6 @@ def _clone(**kwargs: typing.Any) -> typing.Any:
             "name": "Me",
             "language": "en",
             "mode": "similarity",
-            "speaker_consent_confirmed": True,
             **kwargs,
         }
     )
@@ -229,20 +228,6 @@ def test_local_path_on_hosted_points_to_create_upload() -> None:
     with pytest.raises(ToolError, match="create_upload") as transcribe:
         server.speech_to_text(file_path="/Users/me/clip.wav")
     assert "voices/create/clone" not in str(transcribe.value)
-
-
-def test_clone_needs_confirmed_consent(api: Api) -> None:
-    _uploaded(api, 1024)
-    with pytest.raises(ToolError, match="speaker's consent"):
-        _clone(upload_id="up_1", speaker_consent_confirmed=False)
-    assert api.requests == []
-
-    schema = next(
-        tool.input_schema
-        for tool in asyncio.run(server.mcp.list_tools())
-        if tool.name == "clone_voice"
-    )
-    assert "speaker_consent_confirmed" in schema["required"]
 
 
 def test_logs_leave_out_the_token_and_filename(

@@ -318,7 +318,6 @@ def main() -> int:
                 name=clone_name,
                 language="en",
                 mode="similarity",
-                speaker_consent_confirmed=True,
                 description="Temporary MCP integration test voice",
             ),
         )
