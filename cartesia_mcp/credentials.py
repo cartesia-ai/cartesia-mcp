@@ -20,6 +20,10 @@ def configure_hosted_mode(enabled: bool = True) -> None:
     _hosted_mode = enabled
 
 
+def hosted_mode_configured() -> bool:
+    return _hosted_mode
+
+
 def configure_stdio_credentials(
     api_key: str,
     admin_api_key: str | None,

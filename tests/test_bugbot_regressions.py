@@ -41,6 +41,7 @@ def test_clone_voice_passes_mode_via_extra_body(
 
     with patch("builtins.open", mock_open(read_data=b"clip")):
         server.clone_voice(
+            speaker_consent_confirmed=True,
             file_path=str(clip),
             name="Test Voice",
             language="en",
@@ -61,6 +62,7 @@ def test_clone_voice_passes_accent(mock_client: MagicMock, tmp_path: Path) -> No
 
     with patch("builtins.open", mock_open(read_data=b"clip")):
         server.clone_voice(
+            speaker_consent_confirmed=True,
             file_path=str(clip),
             name="Test Voice",
             language="en",

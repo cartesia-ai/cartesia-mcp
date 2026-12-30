@@ -84,6 +84,7 @@ def test_clone_voice_accepts_file_id(mock_download: MagicMock, mock_client: Magi
 
     with patch("builtins.open", mock_open(read_data=b"clip")):
         server.clone_voice(
+            speaker_consent_confirmed=True,
             name="Test",
             language="en",
             mode="similarity",

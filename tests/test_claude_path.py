@@ -24,7 +24,7 @@ from cartesia_mcp.hosted import claude_path_routes, hosted_server_kwargs
 from cartesia_mcp.mcpserver import CartesiaMCP
 
 # Audio generation, which the Claude directory bars.
-NEVER_ON_CLAUDE = frozenset({"text_to_speech", "speech_to_text", "clone_voice", "localize_voice"})
+NEVER_ON_CLAUDE = frozenset({"text_to_speech", "speech_to_text", "clone_voice", "localize_voice", "create_upload"})
 # "auto" connects with server/discover (2026-07-28); "legacy" with the initialize handshake.
 MODES = ["legacy", "auto"]
 
@@ -35,6 +35,7 @@ def _admin_tools_visible(monkeypatch) -> None:
         "cartesia_mcp.tool_visibility.resolve_admin_api_credential",
         lambda: "sk_car_admin_test.key",
     )
+    monkeypatch.setattr("cartesia_mcp.tool_visibility.hosted_mode_configured", lambda: True)
 
 
 @asynccontextmanager

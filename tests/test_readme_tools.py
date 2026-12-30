@@ -27,6 +27,7 @@ def test_readme_tools_match_registered_tools(monkeypatch) -> None:
         "cartesia_mcp.tool_visibility.resolve_admin_api_credential",
         lambda: "sk_car_admin_test.key",
     )
+    monkeypatch.setattr("cartesia_mcp.tool_visibility.hosted_mode_configured", lambda: True)
     registered = {tool.name for tool in asyncio.run(server.mcp.list_tools())}
     documented = _readme_tool_names()
 

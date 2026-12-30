@@ -185,6 +185,53 @@ def upload_file(
     )
 
 
+def create_upload(
+    client: Cartesia,
+    *,
+    filename: str,
+    purpose: str,
+    content_type: str,
+) -> dict[str, typing.Any]:
+    """POST /uploads. The response's token can only send this upload's parts."""
+    return client.post(
+        _files_url("/uploads"),
+        cast_to=dict[str, typing.Any],
+        body={"filename": filename, "purpose": purpose, "content_type": content_type},
+    )
+
+
+def upload_part_url(upload_id: str, part_number: int) -> str:
+    return _files_url(
+        path_template(
+            "/uploads/{upload_id}/parts/{part_number}",
+            upload_id=upload_id,
+            part_number=part_number,
+        )
+    )
+
+
+def get_upload_status(client: Cartesia, upload_id: str) -> dict[str, typing.Any]:
+    return client.get(
+        _files_url(path_template("/uploads/{upload_id}/status", upload_id=upload_id)),
+        cast_to=dict[str, typing.Any],
+    )
+
+
+def complete_upload(client: Cartesia, upload_id: str) -> dict[str, typing.Any]:
+    """POST /uploads/{id}/complete: assemble the file and return its info."""
+    return client.post(
+        _files_url(path_template("/uploads/{upload_id}/complete", upload_id=upload_id)),
+        cast_to=dict[str, typing.Any],
+    )
+
+
+def abort_upload(client: Cartesia, upload_id: str) -> None:
+    client.delete(
+        _files_url(path_template("/uploads/{upload_id}", upload_id=upload_id)),
+        cast_to=dict[str, typing.Any],
+    )
+
+
 def create_file_download_link(
     client: Cartesia,
     file_id: str,

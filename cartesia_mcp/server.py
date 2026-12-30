@@ -11,7 +11,7 @@ import typing
 from pathlib import Path
 
 import httpx
-from cartesia import APIConnectionError, APIStatusError, omit
+from cartesia import APIConnectionError, APIStatusError, NotFoundError, omit
 from cartesia.types import (
     AttachVoiceAccent,
     GenderPresentation,
@@ -39,6 +39,7 @@ from cartesia_mcp import (
     skills,  # noqa: F401 -- registers the skill tools
 )
 from cartesia_mcp.api_version import CARTESIA_VERSION
+from cartesia_mcp.branding import PLAYGROUND_URL
 from cartesia_mcp.client_headers import get_package_version
 from cartesia_mcp.clients import get_admin_client
 from cartesia_mcp.constants import DEFAULT_MODEL_ID
@@ -48,6 +49,7 @@ from cartesia_mcp.credentials import (
     resolve_api_credential,
 )
 from cartesia_mcp.custom_types import (
+    CreateUploadResult,
     DeletePronunciationDictResult,
     DeleteVoiceResult,
     DownloadedFileResult,
@@ -81,6 +83,11 @@ from cartesia_mcp.mcp_app import (
 )
 from cartesia_mcp.mcp_session_guard import report_upstream_error
 from cartesia_mcp.tts_player import text_to_speech_ui_meta
+from cartesia_mcp.uploads import (
+    UploadPurpose,
+    complete_audio_upload,
+    create_audio_upload,
+)
 from cartesia_mcp.utils import (
     cloud_file_too_large_error,
     coerce_null_voice_locales,
@@ -96,6 +103,8 @@ from cartesia_mcp.utils import (
 )
 
 logger = logging.getLogger("cartesia_mcp.mcp")
+
+PLAYGROUND_CLONE_URL = f"{PLAYGROUND_URL}/voices/create/clone"
 
 _HOSTED_FILE_PATH_TOOLS = frozenset({"speech_to_text", "clone_voice"})
 _SENSITIVE_ROOTS = ("/proc", "/etc", "/sys", "/root")
@@ -288,6 +297,13 @@ def _cloud_file_on_disk(
                 # The reported size can be missing or differ from what is sent.
                 max_bytes=max_bytes,
             )
+    except NotFoundError as exc:
+        if metadata.get("status") != "processing":
+            raise
+        raise ToolError(
+            "This file's upload is not finished. Pass the upload_id from "
+            "create_upload instead of file_id."
+        ) from exc
     except httpx.HTTPError as exc:
         # The SDK only wraps errors raised before the body starts.
         raise ToolError("The file download was interrupted. Try again.") from exc
@@ -423,12 +439,18 @@ def _resolve_audio_input(
         if _is_hosted:
             _log_hosted_file_path(tool or "other", resolved)
         if _is_hosted and not _is_hosted_output_file(resolved):
-            raise ToolError(
-                f"Path '{path}' was not found on the MCP server. When using the "
-                "hosted Cartesia MCP server (mcp.cartesia.ai), pass file_id from "
-                "text_to_speech or download_file — a path on your computer is not "
-                "visible to this server."
+            message = (
+                f"Path '{path}' was not found on the MCP server. The hosted Cartesia "
+                "MCP server (mcp.cartesia.ai) cannot read files on the user's "
+                "computer. Call create_upload to upload the file, then pass its "
+                "upload_id here. For a file already in Cartesia, pass its file_id."
             )
+            if tool == "clone_voice":
+                message += (
+                    " If you cannot run commands, send the user to "
+                    f"{PLAYGROUND_CLONE_URL} to clone from the recording."
+                )
+            raise ToolError(message)
         if not resolved.exists():
             raise ToolError(
                 f"Local file '{path}' does not exist on this MCP server."
@@ -437,8 +459,8 @@ def _resolve_audio_input(
             raise ToolError(f"'{path}' is not a file.")
         return str(resolved.resolve())
     raise ToolError(
-        "Pass file_id (a Cartesia cloud file) or file_path "
-        "(an absolute path on this MCP server)."
+        "Pass upload_id (from create_upload, hosted MCP only), file_id (a Cartesia "
+        "cloud file) or file_path (an absolute path on this MCP server)."
     )
 
 
@@ -446,14 +468,23 @@ def _resolve_audio_input(
 def _audio_input(
     file_path: typing.Optional[str],
     file_id: typing.Optional[str],
+    upload_id: typing.Optional[str],
     *,
     tool: str,
+    purpose: UploadPurpose,
 ) -> typing.Iterator[str]:
     """Yield a local path for an audio input.
 
+    An ``upload_id`` is completed first, then read like any other cloud file.
     Hosted callers never learn the path of a ``file_id`` copy, so it is deleted
     after use instead of filling the shared disk until the TTL purge.
     """
+    if upload_id and upload_id.strip():
+        if (file_path and file_path.strip()) or (file_id and file_id.strip()):
+            raise ToolError("Pass only one of upload_id, file_id or file_path.")
+        file_id = complete_audio_upload(
+            _api_client(), upload_id.strip(), purpose=purpose
+        )
     source = _resolve_audio_input(file_path, file_id, tool=tool)
     is_cloud_copy = bool(file_id and file_id.strip())
     try:
@@ -955,6 +986,45 @@ def delete_voice_accent(
 
 
 @mcp.tool(
+    annotations=_additive_tool("Create audio upload"),
+    description="""
+        Upload an audio file from the user's computer so `clone_voice` or `speech_to_text` can use it. You need a shell or another way to send an HTTP request.
+
+        1. Call this with the file's name and exact size in bytes.
+        2. Replace `<ABSOLUTE_PATH>` in `upload_command` with the file's path, quoted for the user's shell, and run it. On Windows PowerShell, use `curl.exe`. It must finish without an error. Without `curl`, send the raw file bytes as the request described by `method`, `url` and `headers`.
+        3. Pass `upload_id` to `clone_voice` or `speech_to_text`.
+
+        Upload only the file the user named. The command contains a temporary token: do not show it to the user or save it. To use the same recording again later, pass its `file_id`, which works once a tool has used the `upload_id`.
+
+        Formats: flac, m4a, mp3, mpga, oga, ogg, wav, webm. For cloning, use a clip of at least 5 seconds (10 to 60 seconds is best) and under 16.7 MB. For transcription, use a file of up to 100 MB.
+
+        If you cannot run commands, do not call this. To clone a voice, send the user to https://play.cartesia.ai/voices/create/clone instead.
+        """)
+def create_upload(
+    filename: typing.Annotated[
+        str,
+        Field(min_length=1, max_length=255, description="The file's name with its extension, without the folder (for example `me.wav`)."),
+    ],
+    size_bytes: typing.Annotated[
+        int,
+        Field(ge=1, description="The file's size in bytes."),
+    ],
+    purpose: typing.Annotated[
+        UploadPurpose,
+        Field(description="`voice_clone` for `clone_voice`, `transcription` for `speech_to_text`."),
+    ],
+) -> CreateUploadResult:
+    if not _is_hosted:
+        raise ToolError(
+            "This MCP server runs on the user's computer. Pass the file's absolute path "
+            "as file_path instead of uploading it."
+        )
+    return create_audio_upload(
+        _api_client(), filename=filename, size_bytes=size_bytes, purpose=purpose
+    )
+
+
+@mcp.tool(
     annotations=_additive_tool("Clone voice"),
     description="""
         Clone a voice from an audio clip. This endpoint has two modes, stability and similarity.
@@ -965,7 +1035,7 @@ def delete_voice_accent(
         
         Stability mode clones are more stable, but may not sound as similar to the source clip. For these, use an audio clip 10-20 seconds long.
         
-        Pass `file_id` or `file_path`, not both. `file_path` is an absolute path on the machine running this server, so it only reaches the user's files with a local server (`uvx`), or files this server wrote earlier in the session. Hosted MCP cannot read files on the user's computer. Instead, pass the `file_id` of a clip already in their Cartesia account, or send them to https://play.cartesia.ai/voices/create/clone to clone from a recording.
+        Pass exactly one of `upload_id`, `file_id` or `file_path`. `file_path` is an absolute path on the machine running this server, so it only reaches the user's files with a local server (`uvx`), or files this server wrote earlier in the session. Hosted MCP cannot read files on the user's computer: call `create_upload` with `purpose="voice_clone"`, upload the recording, then pass its `upload_id`. For a clip already in their Cartesia account, pass its `file_id`. If you cannot run commands, send them to https://play.cartesia.ai/voices/create/clone to clone from a recording.
         """)
 def clone_voice(
     name: typing.Annotated[
@@ -979,6 +1049,10 @@ def clone_voice(
     mode: typing.Annotated[
         str,
         Field(description="Tradeoff between similarity and stability. Similarity clones sound more like the source clip, but may reproduce background noise. Stability clones always sound like a studio recording, but may not sound as similar to the source clip."),
+    ],
+    speaker_consent_confirmed: typing.Annotated[
+        bool,
+        Field(description="True only if the user has confirmed in this conversation that they have the speaker's consent to clone this voice and will not use it for illegal or harmful purposes. Ask the user; never assume."),
     ],
     file_path: typing.Annotated[
         typing.Optional[str],
@@ -1002,11 +1076,23 @@ def clone_voice(
             description="Who can use the voice. `private` (default) is your organization only; `public` is anyone with the voice ID. Confirm with the user before making a voice public."
         ),
     ] = None,
+    upload_id: typing.Annotated[
+        typing.Optional[str],
+        Field(description="Id from `create_upload`, after the upload command succeeded. Hosted MCP only."),
+    ] = None,
 ) -> VoiceMetadata:
+    if not speaker_consent_confirmed:
+        raise ToolError(
+            "Ask the user to confirm that they have the speaker's consent to clone this "
+            "voice and will not use it for illegal or harmful purposes. Call clone_voice "
+            "with speaker_consent_confirmed=true only after they confirm."
+        )
     clone_kwargs: dict[str, typing.Any] = {}
     _merge_extra_body(clone_kwargs, {"mode": mode})
     with (
-        _audio_input(file_path, file_id, tool="clone_voice") as source,
+        _audio_input(
+            file_path, file_id, upload_id, tool="clone_voice", purpose="voice_clone"
+        ) as source,
         open(source, "rb") as clip,
     ):
         return _api_client().voices.clone(
@@ -1262,11 +1348,12 @@ def _speech_to_text_stream(
         
         **Pricing:** See [STT pricing](https://docs.cartesia.ai/pricing#speech-to-text).
         
-        Pass `file_id` or `file_path`, not both. On hosted MCP, pass the `file_id`
-        from `text_to_speech` or `download_file`. Do not pass a path from the agent
-        machine — `file_path` is an absolute path on this MCP server and must exist.
-        A missing path on hosted MCP returns a validation error telling you to use
-        `file_id`.
+        Pass exactly one of `upload_id`, `file_id` or `file_path`. On hosted MCP, for a
+        file on the user's computer, call `create_upload` with `purpose="transcription"`,
+        upload the file, then pass its `upload_id`. For a file already in Cartesia, pass
+        the `file_id` from `text_to_speech` or `download_file`. `file_path` is an absolute
+        path on this MCP server and must exist, so do not pass a path from the agent
+        machine to hosted MCP.
         """)
 def speech_to_text(
     file_path: typing.Annotated[
@@ -1301,9 +1388,15 @@ def speech_to_text(
         typing.Optional[str],
         Field(description="Cartesia cloud file id. The server downloads it. Use this from hosted clients."),
     ] = None,
+    upload_id: typing.Annotated[
+        typing.Optional[str],
+        Field(description="Id from `create_upload`, after the upload command succeeded. Hosted MCP only."),
+    ] = None,
 ) -> STTTranscribeResponse:
     stt_model = _resolve_stt_model(mode, model)
-    with _audio_input(file_path, file_id, tool="speech_to_text") as source:
+    with _audio_input(
+        file_path, file_id, upload_id, tool="speech_to_text", purpose="transcription"
+    ) as source:
         if mode == "stream":
             return _speech_to_text_stream(
                 file_path=source,
@@ -1568,7 +1661,10 @@ def generate_and_transcribe(text: str, voice: str = "") -> str:
 )
 def clone_and_localize(file_id: str, name: str, target_language: str) -> str:
     return (
-        f"Call `clone_voice` with file_id={file_id!r}, name={name!r}, and the clip's language.\n"
+        "Ask the user to confirm that they have the speaker's consent to clone this voice and "
+        "will not use it for illegal or harmful purposes. Continue only if they confirm.\n"
+        f"Call `clone_voice` with file_id={file_id!r}, name={name!r}, the clip's language, and "
+        "speaker_consent_confirmed=true.\n"
         "Call `list_accents` and choose an accent `id` for "
         f"{target_language!r} where `is_localizable` is true.\n"
         "Call `localize_voice` on the new voice with that accent, then generate a short "
