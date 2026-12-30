@@ -44,6 +44,8 @@ CLAUDE_TOOLS = frozenset(
         "list_knowledge_documents",
         "get_knowledge_document",
         "create_knowledge_documents",
+        # Uploads the files `create_knowledge_documents` uses.
+        "create_file_upload",
         "update_knowledge_document",
         "delete_knowledge_document",
         "retry_knowledge_document",

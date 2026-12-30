@@ -1,8 +1,8 @@
-"""Audio uploads from a user's computer to Cartesia cloud storage.
+"""File uploads from a user's computer to Cartesia cloud storage.
 
-Hosted MCP cannot read the user's files, and audio does not fit in a tool call.
+Hosted MCP cannot read the user's files, and most do not fit in a tool call.
 ``create_file_upload`` returns a command the agent runs to send one file straight to
-the files service. The tool that uses the audio then completes the upload.
+the files service. The tool that uses the file then completes the upload.
 """
 
 from __future__ import annotations
@@ -19,9 +19,11 @@ from mcp.server.mcpserver.exceptions import ToolError
 from cartesia_mcp import extra_api
 from cartesia_mcp.custom_types import CreateFileUploadResult
 
-UploadPurpose = typing.Literal["voice_clone", "transcription"]
+UploadPurpose = typing.Literal[
+    "voice_clone", "transcription", "knowledge_base_document"
+]
 
-CONTENT_TYPES = {
+AUDIO_CONTENT_TYPES = {
     "flac": "audio/flac",
     "m4a": "audio/mp4",
     "mp3": "audio/mpeg",
@@ -31,17 +33,38 @@ CONTENT_TYPES = {
     "wav": "audio/wav",
     "webm": "audio/webm",
 }
+DOCUMENT_CONTENT_TYPES = {
+    "pdf": "application/pdf",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "html": "text/html",
+    "md": "text/markdown",
+    "csv": "text/csv",
+    "txt": "text/plain",
+    "json": "application/json",
+    "yaml": "application/yaml",
+    "yml": "application/yaml",
+    "xml": "application/xml",
+    "tsv": "text/tab-separated-values",
+    "log": "text/plain",
+}
+_CONTENT_TYPES: dict[UploadPurpose, dict[str, str]] = {
+    "voice_clone": AUDIO_CONTENT_TYPES,
+    "transcription": AUDIO_CONTENT_TYPES,
+    "knowledge_base_document": DOCUMENT_CONTENT_TYPES,
+}
+KNOWLEDGE_FILE_MAX_BYTES = 20_000_000
 MAX_UPLOAD_BYTES: dict[UploadPurpose, int] = {
     # The clone endpoint limits the whole request to 16 MiB, so leave room for
     # the other fields.
     "voice_clone": 16 * 1024 * 1024 - 64 * 1024,
     "transcription": 100_000_000,
+    "knowledge_base_document": KNOWLEDGE_FILE_MAX_BYTES,
 }
 _FILES_PURPOSES: dict[UploadPurpose, str] = {
     "voice_clone": "voice-clone",
     "transcription": "original-audio-clip",
+    "knowledge_base_document": "knowledge_base_document",
 }
-MIN_CLONE_CLIP_MS = 5_000
 # Set by the files service.
 _UPLOAD_TOKEN_LIFETIME = datetime.timedelta(hours=6)
 _PATH_PLACEHOLDER = "<ABSOLUTE_PATH>"
@@ -54,11 +77,11 @@ def _format_mb(size: int) -> str:
 def _too_large_error(size: int, limit: int) -> ToolError:
     return ToolError(
         f"The file is {_format_mb(size)}, over the {_format_mb(limit)} limit. "
-        "Call create_file_upload again with a shorter or compressed version."
+        "Call create_file_upload again with a smaller file."
     )
 
 
-def create_audio_upload(
+def start_file_upload(
     client: Cartesia,
     *,
     filename: str,
@@ -67,10 +90,11 @@ def create_audio_upload(
 ) -> CreateFileUploadResult:
     if "/" in filename or "\\" in filename:
         raise ToolError("Pass only the file's name as filename, without its folder.")
-    content_type = CONTENT_TYPES.get(PurePosixPath(filename).suffix.lstrip(".").lower())
+    content_types = _CONTENT_TYPES[purpose]
+    content_type = content_types.get(PurePosixPath(filename).suffix.lstrip(".").lower())
     if content_type is None:
         raise ToolError(
-            f"Unsupported audio format. Use one of: {', '.join(CONTENT_TYPES)}."
+            f"Unsupported file format for {purpose}. Use one of: {', '.join(content_types)}."
         )
     if size_bytes > MAX_UPLOAD_BYTES[purpose]:
         raise _too_large_error(size_bytes, MAX_UPLOAD_BYTES[purpose])
@@ -87,8 +111,9 @@ def create_audio_upload(
     return {
         "upload_id": upload["id"],
         "file_id": upload["file_id"],
+        # -g: without it, curl expands [] and {} in the file's path.
         "upload_command": (
-            f'curl --fail-with-body -sS -T "{_PATH_PLACEHOLDER}" '
+            f'curl -g --fail-with-body -sS -T "{_PATH_PLACEHOLDER}" '
             f"-H {shlex.quote(f'Authorization: {authorization}')} {shlex.quote(url)}"
         ),
         "method": "PUT",
@@ -98,7 +123,7 @@ def create_audio_upload(
     }
 
 
-def complete_audio_upload(
+def complete_file_upload(
     client: Cartesia, upload_id: str, *, purpose: UploadPurpose
 ) -> str:
     """Check and complete an upload. Returns its ``file_id``.
@@ -117,7 +142,7 @@ def complete_audio_upload(
     parts = status["parts"]
     if not parts:
         raise ToolError(
-            "No audio has been received for this upload. Run the upload_command from "
+            "No file has been received for this upload. Run the upload_command from "
             "create_file_upload, check that it succeeds, then retry with the same upload_id."
         )
     size = sum(part["size"] for part in parts)
@@ -129,15 +154,13 @@ def complete_audio_upload(
         raise _too_large_error(size, limit)
 
     file = extra_api.complete_upload(client, upload_id)
-    duration_ms = file.get("duration_ms")
+    # Documents can only be made from files uploaded for that purpose.
     if (
-        purpose == "voice_clone"
-        and duration_ms is not None
-        and duration_ms < MIN_CLONE_CLIP_MS
+        purpose == "knowledge_base_document"
+        and file.get("purpose") != _FILES_PURPOSES[purpose]
     ):
         raise ToolError(
-            f"The clip is {duration_ms / 1000:.1f} seconds long. Voice cloning needs at "
-            "least 5 seconds, and 10 or more is better. Call create_file_upload again with a "
-            "longer recording."
+            "This file was uploaded for a different purpose. Call create_file_upload "
+            f'again with purpose="{purpose}".'
         )
     return file["id"]

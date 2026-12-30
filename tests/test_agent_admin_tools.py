@@ -121,7 +121,7 @@ def test_create_knowledge_document_rejects_file_path_on_hosted(
     api: Api, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(agents, "_is_hosted", True)
-    with pytest.raises(ValueError, match="Hosted MCP"):
+    with pytest.raises(ValueError, match="create_file_upload"):
         agents.create_knowledge_documents([{"file_path": "/tmp/returns.pdf"}])
     assert api.requests == []
 

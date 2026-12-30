@@ -1,4 +1,4 @@
-"""Hosted clients upload a local recording, then pass its upload_id."""
+"""Hosted clients upload a local file, then pass its upload_id."""
 
 from __future__ import annotations
 
@@ -6,8 +6,12 @@ import asyncio
 import json
 import logging
 import shlex
+import shutil
+import subprocess
+import threading
 import typing
 from collections.abc import Callable
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
@@ -15,6 +19,7 @@ from conftest import Api
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
 
+import cartesia_mcp.agents as agents
 import cartesia_mcp.server as server
 from cartesia_mcp.uploads import MAX_UPLOAD_BYTES
 
@@ -90,6 +95,7 @@ def test_create_file_upload_returns_a_runnable_command(
     # The caller's filename never reaches the shell.
     assert shlex.split(result["upload_command"]) == [
         "curl",
+        "-g",
         "--fail-with-body",
         "-sS",
         "-T",
@@ -100,15 +106,66 @@ def test_create_file_upload_returns_a_runnable_command(
     ]
 
 
+@pytest.mark.skipif(shutil.which("curl") is None, reason="needs curl")
+@pytest.mark.parametrize(
+    "name", ["it's me.wav", "take [final].wav", "take {a}.wav", "take [1-3] {a,b}.wav"]
+)
+def test_upload_command_sends_files_with_special_names(
+    api: Api, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str
+) -> None:
+    received: list[tuple[str, str | None, bytes]] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_PUT(self) -> None:
+            body = self.rfile.read(int(self.headers["Content-Length"]))
+            received.append((self.path, self.headers["Authorization"], body))
+            self.send_response(200)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    api.on(
+        "POST",
+        "/uploads",
+        {"id": "up_1", "file_id": "file_1", "multipart_upload_token": TOKEN},
+        201,
+    )
+    source = tmp_path / name
+    source.write_bytes(b"audio")
+    with HTTPServer(("127.0.0.1", 0), Handler) as files:
+        threading.Thread(target=files.serve_forever, daemon=True).start()
+        monkeypatch.setenv(
+            "CARTESIA_FILES_BASE_URL", f"http://127.0.0.1:{files.server_port}"
+        )
+        command = server.create_file_upload(name, 5, "voice_clone")["upload_command"]
+        argv = [
+            str(source) if arg == "<ABSOLUTE_PATH>" else arg
+            for arg in shlex.split(command)
+        ]
+        # -q and --noproxy keep the developer's own curl setup out of the test.
+        argv[1:1] = ["-q", "--noproxy", "*"]
+        result = subprocess.run(argv, capture_output=True, text=True, timeout=20)
+        files.shutdown()
+
+    assert result.returncode == 0, result.stderr
+    assert received == [("/uploads/up_1/parts/1", f"Bearer {TOKEN}", b"audio")]
+
+
 @pytest.mark.parametrize(
     ("filename", "size", "purpose", "message"),
     [
         ("/Users/me/clip.wav", 1, "voice_clone", "without its folder"),
         ("C:\\clips\\clip.wav", 1, "voice_clone", "without its folder"),
-        ("clip.aiff", 1, "voice_clone", "Unsupported audio format"),
-        ("clip", 1, "transcription", "Unsupported audio format"),
+        ("clip.aiff", 1, "voice_clone", "Unsupported file format"),
+        ("clip", 1, "transcription", "Unsupported file format"),
+        ("faq.pdf", 1, "transcription", "Unsupported file format"),
+        ("clip.wav", 1, "knowledge_base_document", "Unsupported file format"),
+        ("id_ed25519", 1, "knowledge_base_document", "Unsupported file format"),
         ("clip.wav", MAX_UPLOAD_BYTES["voice_clone"] + 1, "voice_clone", "16.7 MB limit"),
         ("clip.wav", 100_000_001, "transcription", "100.0 MB limit"),
+        ("faq.pdf", 20_000_001, "knowledge_base_document", "20.0 MB limit"),
     ],
 )
 def test_create_file_upload_rejects_files_the_tools_cannot_use(
@@ -166,20 +223,12 @@ def test_upload_can_be_retried_after_a_later_failure(api: Api) -> None:
     assert _clone(upload_id="up_1").id == "voice_1"
 
 
-@pytest.mark.parametrize("duration_ms", [5_000, 90_000, None])
-def test_clone_accepts_long_enough_or_unmeasured_clips(
+@pytest.mark.parametrize("duration_ms", [900, 4_900, 90_000, None])
+def test_clip_length_is_left_to_the_clone_api(
     api: Api, duration_ms: int | None
 ) -> None:
     _uploaded(api, 1024, duration_ms=duration_ms)
     assert _clone(upload_id="up_1").id == "voice_1"
-
-
-def test_short_clip_is_rejected_for_cloning_only(api: Api) -> None:
-    _uploaded(api, 1024, duration_ms=4_900)
-    with pytest.raises(ToolError, match=r"4\.9 seconds long"):
-        _clone(upload_id="up_1")
-    assert "POST /voices/clone" not in _called(api)
-    assert server.speech_to_text(upload_id="up_1").text == "hello"
 
 
 def test_nothing_uploaded_yet(api: Api) -> None:
@@ -228,6 +277,71 @@ def test_local_path_on_hosted_points_to_create_file_upload() -> None:
     with pytest.raises(ToolError, match="create_file_upload") as transcribe:
         server.speech_to_text(file_path="/Users/me/clip.wav")
     assert "voices/create/clone" not in str(transcribe.value)
+
+
+def test_agents_without_network_access_are_told_to_stop() -> None:
+    [tool] = [
+        tool
+        for tool in server.mcp._tool_manager.list_tools()
+        if tool.name == "create_file_upload"
+    ]
+    assert "no network access" in tool.description
+    assert "do not retry" in tool.description
+    assert "https://play.cartesia.ai/voices/create/clone" in tool.description
+    assert "https://play.cartesia.ai/knowledge-base" in tool.description
+
+
+def _uploaded_document(api: Api, purpose: str = "knowledge_base_document") -> None:
+    api.on(
+        "GET",
+        f"{UPLOAD}/status",
+        {"id": "up_1", "parts": [{"part_number": 1, "size": 1024}]},
+    )
+    api.on("POST", f"{UPLOAD}/complete", {"id": "file_1", "purpose": purpose}, 201)
+    api.on("POST", "/agents/documents/bulk", [{"id": "kbdoc_1", "content": ""}])
+
+
+def test_create_file_upload_for_a_document(api: Api) -> None:
+    api.on(
+        "POST",
+        "/uploads",
+        {"id": "up_1", "file_id": "file_1", "multipart_upload_token": TOKEN},
+        201,
+    )
+    server.create_file_upload("FAQ.PDF", 1024, "knowledge_base_document")
+    assert json.loads(api.last.content) == {
+        "filename": "FAQ.PDF",
+        "purpose": "knowledge_base_document",
+        "content_type": "application/pdf",
+    }
+
+
+def test_uploaded_document_is_completed_then_created(api: Api) -> None:
+    _uploaded_document(api)
+    agents.create_knowledge_documents(
+        [{"upload_id": " up_1 ", "name": "FAQ", "folder_id": "kbfldr_1"}]
+    )
+    assert _called(api) == [
+        "GET /uploads/up_1/status",
+        "POST /uploads/up_1/complete",
+        "POST /agents/documents/bulk",
+    ]
+    assert json.loads(api.last.content) == {
+        "documents": [{"name": "FAQ", "folder_id": "kbfldr_1", "file_id": "file_1"}]
+    }
+
+
+def test_document_needs_an_upload_made_for_documents(api: Api) -> None:
+    _uploaded_document(api, purpose="voice-clone")
+    with pytest.raises(ToolError, match='purpose="knowledge_base_document"'):
+        agents.create_knowledge_documents([{"upload_id": "up_1"}])
+    assert "POST /agents/documents/bulk" not in _called(api)
+
+
+def test_document_upload_id_excludes_other_sources(api: Api) -> None:
+    with pytest.raises(ValueError, match="exactly one of"):
+        agents.create_knowledge_documents([{"upload_id": "up_1", "content": "x"}])
+    assert api.requests == []
 
 
 def test_logs_leave_out_the_token_and_filename(
