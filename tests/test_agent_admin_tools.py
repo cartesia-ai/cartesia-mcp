@@ -187,14 +187,17 @@ def test_create_knowledge_documents_checks_every_path_before_uploading(
     assert api.requests == []
 
 
+@pytest.mark.parametrize(
+    ("name", "limit_mb"), [("big.pdf", 20), ("big.docx", 20), ("big.html", 5), ("big.TXT", 1)]
+)
 def test_create_knowledge_document_refuses_oversized_file(
-    api: Api, tmp_path, monkeypatch: pytest.MonkeyPatch
+    api: Api, tmp_path, name: str, limit_mb: int
 ) -> None:
-    monkeypatch.setattr(agents, "KNOWLEDGE_FILE_MAX_BYTES", 4)
-    source = tmp_path / "big.txt"
-    source.write_text("12345")
+    source = tmp_path / name
+    with source.open("wb") as file:
+        file.truncate(limit_mb * 1_000_000 + 1)
 
-    with pytest.raises(ValueError, match="20 MB"):
+    with pytest.raises(ValueError, match=f"larger than {limit_mb} MB"):
         agents.create_knowledge_documents([{"file_path": str(source)}])
     assert api.requests == []
 

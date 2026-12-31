@@ -52,13 +52,14 @@ _CONTENT_TYPES: dict[UploadPurpose, dict[str, str]] = {
     "transcription": AUDIO_CONTENT_TYPES,
     "knowledge_base_document": DOCUMENT_CONTENT_TYPES,
 }
-KNOWLEDGE_FILE_MAX_BYTES = 20_000_000
+_MAX_DOCUMENT_BYTES = {"pdf": 20_000_000, "docx": 20_000_000, "html": 5_000_000}
+_MAX_TEXT_DOCUMENT_BYTES = 1_000_000
 MAX_UPLOAD_BYTES: dict[UploadPurpose, int] = {
     # The clone endpoint limits the whole request to 16 MiB, so leave room for
     # the other fields.
     "voice_clone": 16 * 1024 * 1024 - 64 * 1024,
     "transcription": 100_000_000,
-    "knowledge_base_document": KNOWLEDGE_FILE_MAX_BYTES,
+    "knowledge_base_document": max(_MAX_DOCUMENT_BYTES.values()),
 }
 _FILES_PURPOSES: dict[UploadPurpose, str] = {
     "voice_clone": "voice-clone",
@@ -68,6 +69,10 @@ _FILES_PURPOSES: dict[UploadPurpose, str] = {
 # Set by the files service.
 _UPLOAD_TOKEN_LIFETIME = datetime.timedelta(hours=6)
 _PATH_PLACEHOLDER = "<ABSOLUTE_PATH>"
+
+
+def max_document_bytes(extension: str) -> int:
+    return _MAX_DOCUMENT_BYTES.get(extension, _MAX_TEXT_DOCUMENT_BYTES)
 
 
 def _format_mb(size: int) -> str:
@@ -91,13 +96,17 @@ def start_file_upload(
     if "/" in filename or "\\" in filename:
         raise ToolError("Pass only the file's name as filename, without its folder.")
     content_types = _CONTENT_TYPES[purpose]
-    content_type = content_types.get(PurePosixPath(filename).suffix.lstrip(".").lower())
+    extension = PurePosixPath(filename).suffix.lstrip(".").lower()
+    content_type = content_types.get(extension)
     if content_type is None:
         raise ToolError(
             f"Unsupported file format for {purpose}. Use one of: {', '.join(content_types)}."
         )
-    if size_bytes > MAX_UPLOAD_BYTES[purpose]:
-        raise _too_large_error(size_bytes, MAX_UPLOAD_BYTES[purpose])
+    limit = MAX_UPLOAD_BYTES[purpose]
+    if purpose == "knowledge_base_document":
+        limit = max_document_bytes(extension)
+    if size_bytes > limit:
+        raise _too_large_error(size_bytes, limit)
 
     upload = extra_api.create_upload(
         client,

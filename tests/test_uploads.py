@@ -166,6 +166,8 @@ def test_upload_command_sends_files_with_special_names(
         ("clip.wav", MAX_UPLOAD_BYTES["voice_clone"] + 1, "voice_clone", "16.7 MB limit"),
         ("clip.wav", 100_000_001, "transcription", "100.0 MB limit"),
         ("faq.pdf", 20_000_001, "knowledge_base_document", "20.0 MB limit"),
+        ("faq.HTML", 5_000_001, "knowledge_base_document", "5.0 MB limit"),
+        ("faq.csv", 1_000_001, "knowledge_base_document", "1.0 MB limit"),
     ],
 )
 def test_create_file_upload_rejects_files_the_tools_cannot_use(

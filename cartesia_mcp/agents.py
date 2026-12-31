@@ -56,8 +56,8 @@ from cartesia_mcp.mcp_app import (
 )
 from cartesia_mcp.uploads import (
     DOCUMENT_CONTENT_TYPES,
-    KNOWLEDGE_FILE_MAX_BYTES,
     complete_file_upload,
+    max_document_bytes,
 )
 from cartesia_mcp.utils import (
     agent_call_list_to_result,
@@ -1283,8 +1283,13 @@ def _knowledge_file_path(document: KnowledgeDocumentUpload) -> Path | None:
             "`file_path` must be one of: "
             + ", ".join(sorted(KNOWLEDGE_FILE_EXTENSIONS))
         )
-    if path.stat().st_size > KNOWLEDGE_FILE_MAX_BYTES:
-        raise ValueError("`file_path` is larger than 20 MB.")
+    extension = path.suffix.lower().lstrip(".")
+    limit = max_document_bytes(extension)
+    if path.stat().st_size > limit:
+        raise ValueError(
+            f"`file_path` is larger than {limit // 1_000_000} MB, the limit for "
+            f".{extension} files."
+        )
     return path
 
 
@@ -1321,9 +1326,9 @@ def _knowledge_document_for_sdk(
         exactly one of `content` (text, up to 1 MB), `upload_id` (hosted MCP
         only), `file_id` (a file already uploaded with purpose
         `knowledge_base_document`), or `file_path` (an absolute path on the
-        local MCP server, uploaded for you). Files can be up to 20 MB (PDF,
-        `.docx`, HTML, Markdown, text, CSV, JSON, YAML, or XML), at most 10
-        per call.
+        local MCP server, uploaded for you). Files can be PDF or
+        `.docx` up to 20 MB, HTML up to 5 MB, or Markdown, text, CSV, TSV,
+        JSON, YAML, XML, or log up to 1 MB, at most 10 per call.
 
         Hosted MCP cannot read a path. For a file on the user's computer, call
         `create_file_upload` with `purpose="knowledge_base_document"`, upload

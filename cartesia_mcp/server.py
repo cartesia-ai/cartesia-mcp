@@ -999,7 +999,7 @@ def delete_voice_accent(
         Purposes:
         - `voice_clone`: a recording to clone a voice from, under 16.7 MB. Use at least 5 seconds; 10 to 60 seconds is best.
         - `transcription`: a recording to transcribe, up to 100 MB.
-        - `knowledge_base_document`: a document for `create_knowledge_documents`, up to 20 MB.
+        - `knowledge_base_document`: a document for `create_knowledge_documents`. PDF and docx up to 20 MB, HTML up to 5 MB, other formats up to 1 MB.
 
         Audio formats: flac, m4a, mp3, mpga, oga, ogg, wav, webm. Document formats: pdf, docx, html, md, csv, txt, json, yaml, yml, xml, tsv, log.
 
