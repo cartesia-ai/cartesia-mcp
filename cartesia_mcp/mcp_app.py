@@ -5,6 +5,7 @@ import typing
 
 from cartesia import Cartesia
 from dotenv import load_dotenv
+from mcp.server.apps import Apps
 from mcp.types import ToolAnnotations
 
 from cartesia_mcp import __version__
@@ -15,6 +16,7 @@ from cartesia_mcp.branding import (
     WEBSITE_URL,
     server_icons,
 )
+from cartesia_mcp.cards import card_session_middleware
 from cartesia_mcp.claude_path import claude_path_middleware
 from cartesia_mcp.clients import client, require_admin_client
 from cartesia_mcp.config import env_or_none, validate_api_keys
@@ -29,14 +31,15 @@ from cartesia_mcp.hosted import (
     server_public_url,
 )
 from cartesia_mcp.managed_agent_preview import (
-    add_managed_agent_preview_resource,
+    add_managed_agent_preview,
     claude_card_domain_middleware,
 )
 from cartesia_mcp.mcpserver import CartesiaMCP
-from cartesia_mcp.tts_player import create_tts_player_apps
+from cartesia_mcp.tts_player import add_tts_player
 from cartesia_mcp.utils import (
     default_output_directory,
 )
+from cartesia_mcp.voice_preview import add_voice_preview
 
 load_dotenv()
 
@@ -58,8 +61,10 @@ if _is_hosted:
 elif CARTESIA_API_KEY:
     configure_stdio_credentials(CARTESIA_API_KEY, CARTESIA_ADMIN_API_KEY)
 
-apps = create_tts_player_apps()
-add_managed_agent_preview_resource(apps)
+apps = Apps()
+add_tts_player(apps)
+add_managed_agent_preview(apps)
+add_voice_preview(apps)
 
 mcp = CartesiaMCP(
     SERVER_NAME,
@@ -69,7 +74,11 @@ mcp = CartesiaMCP(
     icons=server_icons(origin=server_public_url() if _is_hosted else None),
     version=__version__,
     extensions=[apps],
-    middleware=[claude_path_middleware, claude_card_domain_middleware],
+    middleware=[
+        claude_path_middleware,
+        claude_card_domain_middleware,
+        card_session_middleware,
+    ],
     **(hosted_server_kwargs() if _is_hosted else {}),
 )
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { canBuildCurl, curlSnippet } from "./request.js";
+import { canBuildCurl, curlSnippet } from "./request.ts";
 
 const payload = {
   file_id: "file_6XrMuLfiWNd4gDus9BbpQy",
@@ -9,6 +9,7 @@ const payload = {
   voice_id: "a0e99841-438c-4a64-b679-ae501e7d6091",
   model_id: "sonic-latest",
   language: "fr",
+  accent: "parisian",
   emotion: "calm",
   speed: 1.3,
   volume: 2,
@@ -21,7 +22,7 @@ test("curl carries everything the request used, not defaults", () => {
   const curl = curlSnippet(payload);
   assert.match(curl, /-H "Cartesia-Version: 2026-08-14"/);
   assert.match(curl, /"model_id":"sonic-latest"/);
-  assert.match(curl, /"language":"fr"/);
+  assert.match(curl, /"language":"fr","accent":"parisian"/);
   assert.match(
     curl,
     /"generation_config":\{"speed":1\.3,"volume":2,"emotion":"calm"\}/,

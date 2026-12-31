@@ -1,22 +1,42 @@
 import workletSource from "./mic-worklet.js?raw";
+import type { TurnEvent } from "./transcript.ts";
 
 const SAMPLE_RATE = 44100;
 // A small lead absorbs brief network stalls.
 const PLAYBACK_LEAD_SECONDS = 0.1;
 
-function toBase64(pcm16) {
+function toBase64(pcm16: Int16Array) {
   let binary = "";
-  for (const byte of new Uint8Array(pcm16.buffer)) binary += String.fromCharCode(byte);
+  for (const byte of new Uint8Array(pcm16.buffer)) {
+    binary += String.fromCharCode(byte);
+  }
   return btoa(binary);
 }
 
-function fromBase64(base64) {
+function fromBase64(base64: string) {
   return new Int16Array(Uint8Array.from(atob(base64), (char) => char.charCodeAt(0)).buffer);
 }
 
-function readRms(pcm16) {
+function readRms(pcm16: Int16Array) {
   return Math.sqrt(pcm16.reduce((sum, sample) => sum + sample * sample, 0) / pcm16.length) / 32768;
 }
+
+type ServerMessage =
+  | TurnEvent
+  | { type: "session_ready" | "audio_output_clear" }
+  | { type: "audio_output"; audio: string }
+  | { type: "client_tool_call"; tool_call_id: string; expects_response?: boolean }
+  | { type: "error"; fatal?: boolean; message: string };
+
+type AgentCallOptions = {
+  createSession: () => Promise<string>;
+  onOpen: () => void;
+  onReady: () => void;
+  onTurnEvent: (event: TurnEvent) => void;
+  onMicError: (error: unknown) => void;
+  onEnd: (error?: Error) => void;
+};
+export type AgentCall = ReturnType<typeof startAgentCall>;
 
 /**
  * Starts a browser call to the WebSocket URL `createSession` returns. `onMicError` or `onEnd`
@@ -29,32 +49,37 @@ export function startAgentCall({
   onTurnEvent,
   onMicError,
   onEnd,
-}) {
+}: AgentCallOptions) {
   // Only runs once the user has clicked in the card; before that the browser suspends it.
   const context = new AudioContext({ sampleRate: SAMPLE_RATE });
   // Taps what is audible, since audio can arrive well before it plays.
   const output = context.createAnalyser();
   output.fftSize = 1024;
   output.connect(context.destination);
-  const playing = new Set();
+  const playing = new Set<AudioBufferSourceNode>();
   let playUntil = 0;
-  let mic;
+  let mic: MediaStream | undefined;
   let micLevel = 0;
   let muted = false;
   let hasWorklet = true;
-  let socket;
+  let socket: WebSocket | undefined;
   let ended = false;
 
-  function end(error, report = onEnd) {
-    if (ended) return;
+  /** Releases the microphone and connection. Returns whether the call was still going. */
+  function close() {
+    if (ended) return false;
     ended = true;
     for (const track of mic?.getTracks() ?? []) track.stop();
     socket?.close(1000);
     void context.close();
-    report(error);
+    return true;
   }
 
-  function play(pcm16) {
+  function end(error?: Error) {
+    if (close()) onEnd(error);
+  }
+
+  function play(pcm16: Int16Array) {
     const buffer = context.createBuffer(1, pcm16.length, SAMPLE_RATE);
     buffer.copyToChannel(
       Float32Array.from(pcm16, (sample) => sample / 32768),
@@ -80,13 +105,14 @@ export function startAgentCall({
     for (const track of mic?.getAudioTracks() ?? []) track.enabled = !muted;
   }
 
-  function sendChunk(pcm16) {
+  function sendChunk(pcm16: Int16Array) {
     micLevel += (readRms(pcm16) - micLevel) * 0.16;
-    if (socket.readyState !== WebSocket.OPEN) return;
+    if (socket?.readyState !== WebSocket.OPEN) return;
     socket.send(JSON.stringify({ type: "audio_input", audio: toBase64(pcm16) }));
   }
 
   function sendMic() {
+    if (!mic) return;
     const source = context.createMediaStreamSource(mic);
     if (hasWorklet) {
       const processor = new AudioWorkletNode(context, "mic-processor");
@@ -105,8 +131,8 @@ export function startAgentCall({
   }
 
   /** Without an answer, the agent waits for the tool to time out. */
-  function refuseClientTool(toolCallId) {
-    socket.send(
+  function refuseClientTool(toolCallId: string) {
+    socket?.send(
       JSON.stringify({
         type: "client_tool_result",
         tool_call_id: toolCallId,
@@ -116,7 +142,7 @@ export function startAgentCall({
     );
   }
 
-  function handleMessage(message) {
+  function handleMessage(message: ServerMessage) {
     switch (message.type) {
       case "session_ready":
         sendMic();
@@ -147,7 +173,7 @@ export function startAgentCall({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       });
     } catch (error) {
-      end(error, onMicError);
+      if (close()) onMicError(error);
       return;
     }
     if (ended) {
@@ -171,7 +197,7 @@ export function startAgentCall({
     socket = new WebSocket(url);
     socket.onopen = () => {
       onOpen();
-      socket.send(
+      socket?.send(
         JSON.stringify({
           type: "session_create",
           audio: {
@@ -188,13 +214,13 @@ export function startAgentCall({
       try {
         handleMessage(JSON.parse(data));
       } catch (error) {
-        end(error);
+        end(error as Error);
       }
     };
     socket.onclose = ({ code, reason }) => {
       if (code === 1000 || code === 1005) {
         // Let the agent's last words finish playing.
-        setTimeout(end, Math.max(0, playUntil - context.currentTime) * 1000);
+        setTimeout(() => end(), Math.max(0, playUntil - context.currentTime) * 1000);
         return;
       }
       // 1008 is the API rejecting the agent's configuration.
@@ -207,7 +233,7 @@ export function startAgentCall({
 
   return {
     end: () => end(),
-    setMuted(next) {
+    setMuted(next: boolean) {
       muted = next;
       applyMute();
     },

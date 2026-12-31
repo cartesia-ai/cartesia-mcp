@@ -1,20 +1,32 @@
 {
-  "name": "cartesia-mcp-tts-player",
+  "name": "cartesia-mcp-apps",
   "private": true,
   "type": "module",
-  "description": "Source for the inline MCP Apps (text_to_speech player and Managed Agent preview). `npm run build` writes them to ../cartesia_mcp/static/.",
+  "description": "Source for the inline MCP Apps. `npm run build` writes them to ../cartesia_mcp/static/.",
   "engines": {
     "node": "26.x"
   },
   "scripts": {
-    "build": "vite build --mode tts-player && vite build --mode managed-agent-preview",
-    "test": "node --test \"src/**/*.test.js\""
+    "dev": "vite --open /dev/",
+    "build": "vite build --mode tts-player && vite build --mode voice-preview && vite build --mode managed-agent-preview",
+    "typecheck": "tsc",
+    "test": "node --test \"src/**/*.test.ts\""
   },
   "dependencies": {
-    "@modelcontextprotocol/ext-apps": "2.0.4"
+    "@modelcontextprotocol/ext-apps": "2.2.0",
+    "clsx": "2.1.1",
+    "lucide-react": "1.98.0",
+    "react": "19.2.4",
+    "react-dom": "19.2.4"
   },
   "devDependencies": {
-    "lucide-static": "1.93.0",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.1.2",
     "vite": "8.3.8",
     "vite-plugin-singlefile": "2.3.4"
   }

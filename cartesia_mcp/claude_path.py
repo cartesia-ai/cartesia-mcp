@@ -25,6 +25,16 @@ _HIDDEN_LISTS = {
 _HIDDEN_READS = frozenset({"prompts/get", "resources/read"})
 
 
+def _without_ui_meta(tool: dict[str, Any]) -> dict[str, Any]:
+    """Apps isn't advertised here, so a tool must not point at a UI resource."""
+    meta = tool.get("_meta")
+    if not isinstance(meta, dict) or not ({"ui", "ui/resourceUri"} & meta.keys()):
+        return tool
+    rest = {k: v for k, v in meta.items() if k not in ("ui", "ui/resourceUri")}
+    trimmed = {k: v for k, v in tool.items() if k != "_meta"}
+    return {**trimmed, "_meta": rest} if rest else trimmed
+
+
 def _on_claude_path(ctx: ServerRequestContext[Any, Any]) -> bool:
     request = ctx.request
     return request is not None and request.url.path.rstrip("/") == CLAUDE_MCP_PATH
@@ -62,7 +72,10 @@ async def claude_path_middleware(
             "capabilities": {**capabilities, "extensions": extensions},
         }
     if ctx.method == "tools/list":
-        return {**result, "tools": [t for t in result["tools"] if t["name"] in CLAUDE_TOOLS]}
+        return {
+            **result,
+            "tools": [_without_ui_meta(t) for t in result["tools"] if t["name"] in CLAUDE_TOOLS],
+        }
     if ctx.method in _HIDDEN_LISTS:
         return {**result, _HIDDEN_LISTS[ctx.method]: []}
     return result

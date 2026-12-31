@@ -1,20 +1,33 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { applyTurnEvent, finishTurns, responseLatency } from "./transcript.js";
+import {
+  applyTurnEvent,
+  finishTurns,
+  type Role,
+  responseLatency,
+  type Turn,
+  type TurnEvent,
+} from "./transcript.ts";
 
-const started = (turn, role, start_time) => ({ type: "turn_started", turn, role, start_time });
-const delta = (turn, text) => ({ type: "turn_output_text_delta", turn, text });
-const ended = (turn, role, start_time, text) => ({
-  type: "turn_ended",
+const NO_TURNS: Turn[] = [];
+const started = (turn: number, role: Role, start_time: number): TurnEvent => ({
+  type: "turn_started",
+  turn,
+  role,
+  start_time,
+});
+const delta = (turn: number, text: string): TurnEvent => ({ type: "turn_output_text_delta", turn, text });
+const ended = (turn: number, role: Role, start_time: number, text: string) => ({
+  type: "turn_ended" as const,
   turn,
   role,
   start_time,
   end_time: start_time + 1,
   text,
 });
-const read = (events) =>
-  events.reduce(applyTurnEvent, []).map((turn) => `${turn.role}: ${turn.text}`);
+const read = (events: TurnEvent[]) =>
+  events.reduce(applyTurnEvent, NO_TURNS).map((turn) => `${turn.role}: ${turn.text}`);
 
 test("streams text, then keeps the final text", () => {
   const events = [started(1, "assistant", 0), delta(1, "Hello "), delta(1, "there")];
@@ -38,7 +51,7 @@ test("orders overlapping turns by when they started", () => {
 
 test("a hangup keeps what was said and drops turns with no words", () => {
   const events = [started(1, "assistant", 0), delta(1, "Let me"), started(2, "user", 1)];
-  const turns = finishTurns(events.reduce(applyTurnEvent, []));
+  const turns = finishTurns(events.reduce(applyTurnEvent, NO_TURNS));
   assert.deepEqual(
     turns.map(({ text, ended }) => ({ text, ended })),
     [{ text: "Let me", ended: true }],
@@ -46,9 +59,10 @@ test("a hangup keeps what was said and drops turns with no words", () => {
 });
 
 test("times a reply from when the caller was heard to finish", () => {
-  const latencyAfter = (user) => {
+  const latencyAfter = (user: TurnEvent) => {
     const events = [user, started(2, "assistant", 3)];
-    const [previous, reply] = events.reduce(applyTurnEvent, []);
+    const [previous, reply] = events.reduce(applyTurnEvent, NO_TURNS);
+    assert.ok(reply);
     return responseLatency(reply, previous);
   };
   const user = ended(1, "user", 1, "Hi");

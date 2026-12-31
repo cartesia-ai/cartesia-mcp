@@ -42,15 +42,26 @@ When a skill depends on a tool change, merge and deploy the tool change here fir
 
 ## Inline UI (MCP Apps)
 
-The `text_to_speech` player and the Managed Agent preview card live in `ui/` (plain JS, bundled with Vite). Each ships as one self-contained file in `cartesia_mcp/static/`. They are standalone components that other Cartesia UIs do not share code with, so they may drift from them.
+`ui/` holds the inline cards for `text_to_speech`, `get_voice` and `preview_agent`. They use React, TypeScript and Tailwind. Vite bundles each one into a single self-contained file in `cartesia_mcp/static/`, because chat apps block scripts and styles from other files.
 
-After editing anything in `ui/`:
+- `ui/src/<card>/` is one card. `ui/src/shared/` is the theme, buttons, audio and chat app connection they share.
+- `cartesia_mcp/cards.py` serves them. Each card's own Python file sets which sites and permissions it may use. Keep both to the minimum.
+- Put data only the card needs, such as audio, in the tool result's `_meta`. The model doesn't see it.
+
+To work on a card, open it in a stand-in chat app with sample data:
 
 ```bash
 cd ui
 npm ci
+npm run dev
+```
+
+Before you commit:
+
+```bash
+npm run typecheck
 npm test
 npm run build   # rewrites the HTML in cartesia_mcp/static/
 ```
 
-Commit the rebuilt HTML with your change. The `tts player ui` CI job fails if it is stale.
+Commit the rebuilt HTML with your change. The `ui` CI job fails if it is stale. A running server picks up rebuilt cards without a restart, but chat apps may keep showing the old one until you reconnect.

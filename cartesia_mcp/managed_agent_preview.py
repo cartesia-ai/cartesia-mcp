@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 from hashlib import sha256
-from importlib import resources
 from typing import Annotated, Any
-from uuid import uuid4
 
 from cartesia.types.agents.session_create_websocket_params import ConfigOverrides
 from mcp.server.apps import Apps, ResourceCsp, ResourcePermissions
@@ -14,6 +12,7 @@ from mcp.types import CallToolResult, TextContent
 from pydantic import ConfigDict, Field, with_config
 
 from cartesia_mcp.branding import playground_agent_url
+from cartesia_mcp.cards import add_card
 from cartesia_mcp.hosted import mcp_resource_url
 from cartesia_mcp.mcp_host_client import durable_host_client_key, resolve_host_client
 
@@ -65,19 +64,10 @@ Variables = Annotated[
 ]
 
 
-def load_managed_agent_preview_html() -> str:
-    """Return the bundled card HTML from package data."""
-    return (
-        resources.files("cartesia_mcp")
-        .joinpath("static/managed-agent-preview.html")
-        .read_text(encoding="utf-8")
-    )
-
-
-def add_managed_agent_preview_resource(apps: Apps) -> None:
-    apps.add_html_resource(
+def add_managed_agent_preview(apps: Apps) -> None:
+    add_card(
+        apps,
         MANAGED_AGENT_PREVIEW_URI,
-        load_managed_agent_preview_html(),
         name="cartesia-managed-agent-preview",
         title="Managed Agent preview",
         description="Inline browser call with a Managed Agent, with any unpublished edits applied.",
@@ -160,7 +150,5 @@ def managed_agent_preview_result(
         _meta={
             "configOverrides": config_overrides or {},
             "dynamicVariables": dynamic_variables or {},
-            # Without its own ID, Codex hides all but a turn's last card from this tool.
-            "openai/widgetSessionId": str(uuid4()),
         },
     )

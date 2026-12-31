@@ -34,6 +34,7 @@ from cartesia_mcp.branding import (
     PLAYGROUND_URL,
     playground_agent_url,
 )
+from cartesia_mcp.cards import card_meta
 from cartesia_mcp.extra_api import (
     UsageInterval,
 )
@@ -157,10 +158,7 @@ def get_agent(
 
 @mcp.tool(
     annotations=_additive_tool("Preview agent"),
-    meta={
-        "ui": {"resourceUri": MANAGED_AGENT_PREVIEW_URI},
-        "ui/resourceUri": MANAGED_AGENT_PREVIEW_URI,
-    },
+    meta=card_meta(MANAGED_AGENT_PREVIEW_URI),
     description=(
         "Open an in-chat voice preview for a Managed Agent. Pass proposed edits as config_overrides. "
         "The user starts the browser call from the card. This does not publish edits or dial a phone number."

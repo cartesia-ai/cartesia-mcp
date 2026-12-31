@@ -23,6 +23,7 @@ class GeneratedAudioResult(typing.TypedDict, total=False):
     voice_id: str | None
     model_id: str | None
     language: str | None
+    accent: str | None
     emotion: str | None
     speed: float | None
     volume: float | None
@@ -30,6 +31,7 @@ class GeneratedAudioResult(typing.TypedDict, total=False):
     pronunciation_dict_id: str | None
     output_format: dict[str, typing.Any] | None
     cartesia_version: str | None
+    words: list[dict[str, typing.Any]] | None
 
 
 class DownloadedFileResult(typing.TypedDict):

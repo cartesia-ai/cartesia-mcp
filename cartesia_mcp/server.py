@@ -3,6 +3,7 @@ Cartesia MCP Server
 """
 
 import argparse
+import base64
 import contextlib
 import json
 import logging
@@ -30,6 +31,7 @@ from cartesia.types.tts_generate_params import OutputFormat
 from mcp.server.apps import client_supports_apps
 from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import CallToolResult, TextContent
 from pydantic import Field
 
 from cartesia_mcp import (
@@ -40,6 +42,7 @@ from cartesia_mcp import (
 )
 from cartesia_mcp.api_version import CARTESIA_VERSION
 from cartesia_mcp.branding import PLAYGROUND_URL
+from cartesia_mcp.cards import card_meta
 from cartesia_mcp.client_headers import get_package_version
 from cartesia_mcp.clients import get_admin_client
 from cartesia_mcp.constants import DEFAULT_MODEL_ID
@@ -82,7 +85,12 @@ from cartesia_mcp.mcp_app import (
     mcp,
 )
 from cartesia_mcp.mcp_session_guard import report_upstream_error
-from cartesia_mcp.tts_player import text_to_speech_ui_meta
+from cartesia_mcp.tts_player import TTS_PLAYER_URI
+from cartesia_mcp.tts_timestamps import (
+    check_timestamp_format,
+    generate_with_word_timestamps,
+    save_generation,
+)
 from cartesia_mcp.uploads import (
     UploadPurpose,
     complete_file_upload,
@@ -101,6 +109,7 @@ from cartesia_mcp.utils import (
     tenant_output_dirname,
     voice_list_page_to_result,
 )
+from cartesia_mcp.voice_preview import VOICE_PREVIEW_URI
 
 logger = logging.getLogger("cartesia_mcp.mcp")
 
@@ -523,7 +532,7 @@ def _deliver_cloud_file(
 
 @mcp.tool(
     annotations=_additive_tool("Convert text to speech", open_world=True),
-    meta=text_to_speech_ui_meta(),
+    meta=card_meta(TTS_PLAYER_URI),
     description="""
         Generate speech audio from text. By default (`save=true`) the audio is persisted
         in Cartesia cloud storage and the response includes `file_id` and `download_url`
@@ -558,6 +567,10 @@ def text_to_speech(
         typing.Optional[SupportedLanguage],
         Field(description="Language of the transcript as an ISO 639-1 code (e.g. `en`, `es`)."),
     ] = None,
+    accent: typing.Annotated[
+        typing.Optional[str],
+        Field(description="Accent `id` from the voice's `accents` in `get_voice` (e.g. `mexican`). Usually unnecessary: by default the voice uses its closest accent for `language`."),
+    ] = None,
     duration: typing.Annotated[
         typing.Optional[float],
         Field(description="The maximum duration of the audio in seconds. You do not usually need to specify this. If the duration is not appropriate for the length of the transcript, the output audio may be truncated."),
@@ -578,6 +591,10 @@ def text_to_speech(
         typing.Optional[str],
         Field(description="Pronunciation dictionary ID to apply for this generation only."),
     ] = None,
+    word_timestamps: typing.Annotated[
+        bool,
+        Field(description="When true, also return `words`: each word's `start` and `end` in seconds. Needs `output_format` container `wav` or `raw` with encoding `pcm_s16le`."),
+    ] = False,
     output_path: typing.Annotated[
         typing.Optional[str],
         Field(description="Local file path to write the audio (for example `src/assets/audio/click.wav`). Relative paths resolve against the MCP server working directory. Only supported with the local server (stdio / uvx); rejected on hosted MCP."),
@@ -588,6 +605,8 @@ def text_to_speech(
     ] = True,
     ctx: typing.Optional[Context] = None,
 ) -> GeneratedAudioResult:
+    if word_timestamps:
+        check_timestamp_format(output_format)
     dest = _resolve_tts_output_dest(output_path, output_format["container"])
     generation_config = _build_generation_config(
         speed=speed,
@@ -606,13 +625,23 @@ def text_to_speech(
         tts_kwargs["generation_config"] = generation_config
     if duration is not None:
         _merge_extra_body(tts_kwargs, {"duration": duration})
-    tts_kwargs["save"] = save
-    result = _api_client().tts.generate(**tts_kwargs)
-
-    audio_bytes = result.read()
+    if accent is not None:
+        _merge_extra_body(tts_kwargs, {"accent": accent})
+    words = None
+    result = None
+    if word_timestamps:
+        audio_bytes, words = generate_with_word_timestamps(_api_client(), tts_kwargs)
+    else:
+        tts_kwargs["save"] = save
+        result = _api_client().tts.generate(**tts_kwargs)
+        audio_bytes = result.read()
+    # The get_voice card plays unsaved clips, so it needs the audio itself. Apps can show
+    # the card without reporting support, so this can't depend on `client_supports_apps`.
+    for_card = word_timestamps and not save and dest is None
+    is_card_client = for_card and ctx is not None and client_supports_apps(ctx)
     # Hosted + cloud save: skip the local copy. Clients use file_id / download_url;
     # writing every generation under OUTPUT_DIRECTORY filled Render ephemeral disk.
-    write_local = dest is not None or not save or not _is_hosted
+    write_local = dest is not None or (not is_card_client and (not save or not _is_hosted))
     file_path = (
         _write_audio_output(
             audio_bytes,
@@ -625,6 +654,8 @@ def text_to_speech(
     )
 
     def with_player_fields(base: GeneratedAudioResult) -> GeneratedAudioResult:
+        if words is not None:
+            base["words"] = [dict(word) for word in words]
         # Only MCP Apps clients render the player; everyone else keeps the lean response.
         if ctx is None or not client_supports_apps(ctx):
             return base
@@ -635,6 +666,7 @@ def text_to_speech(
         optional_fields = {
             "model_id": model_id,
             "language": language,
+            "accent": accent,
             "emotion": emotion,
             "speed": speed,
             "volume": volume,
@@ -647,9 +679,23 @@ def text_to_speech(
         return base
 
     if not save:
-        return with_player_fields(GeneratedAudioResult(file_path=file_path))
+        unsaved = with_player_fields(GeneratedAudioResult(file_path=file_path))
+        if not for_card:
+            return unsaved
+        # `_meta` reaches the card but not the model, which has no use for the audio.
+        card_result = CallToolResult(
+            content=[TextContent(type="text", text=json.dumps(unsaved))],
+            structured_content=dict(unsaved),
+            _meta={"audio": base64.b64encode(audio_bytes).decode("ascii")},
+        )
+        # The SDK accepts this from any tool and still checks it against the output schema.
+        return typing.cast(GeneratedAudioResult, card_result)
 
-    file_id = extra_api.file_id_from_response_headers(result.headers)
+    if result is None:
+        # SSE can't save, so store the audio the way `/tts/bytes` would.
+        file_id = save_generation(_api_client(), audio_bytes, output_format["container"])
+    else:
+        file_id = extra_api.file_id_from_response_headers(result.headers)
     if not file_id:
         raise RuntimeError(
             "TTS save was requested but the API did not return Cartesia-File-ID",
@@ -717,8 +763,11 @@ def delete_voice(
 
 @mcp.tool(
     annotations=_read_only_tool("Get voice"),
+    meta=card_meta(VOICE_PREVIEW_URI),
     description="""
-        Get a voice by ID.
+        Get a voice by ID. In GUI hosts that support MCP Apps, an inline card lets the
+        user hear the voice speak a sample line or their own text, with each word
+        highlighted as it is spoken.
         """)
 def get_voice(
     voice_id: typing.Annotated[
