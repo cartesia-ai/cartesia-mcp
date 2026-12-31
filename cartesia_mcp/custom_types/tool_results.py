@@ -48,6 +48,16 @@ class DownloadedFileResult(typing.TypedDict):
     download_url_error: typing.NotRequired[str | None]
 
 
+class CreateFileUploadResult(typing.TypedDict):
+    upload_id: str
+    file_id: str
+    upload_command: str
+    method: str
+    url: str
+    headers: dict[str, str]
+    expires_at: str
+
+
 class ListVoicesResult(typing.TypedDict):
     """Paginated voice list returned by `list_voices`.
 

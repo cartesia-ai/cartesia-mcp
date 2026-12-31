@@ -54,6 +54,11 @@ from cartesia_mcp.mcp_app import (
     _require_admin_client,
     mcp,
 )
+from cartesia_mcp.uploads import (
+    DOCUMENT_CONTENT_TYPES,
+    complete_file_upload,
+    max_document_bytes,
+)
 from cartesia_mcp.utils import (
     agent_call_list_to_result,
     agent_version_list_to_result,
@@ -83,23 +88,7 @@ def list_agent_models() -> dict[str, typing.Any]:
 AgentCallDetail = typing.Literal["condensed", "full"]
 PhoneNumberProviderType = typing.Literal["twilio", "cartesia", "sip_trunk"]
 AGENT_CALLS_WITH_TRANSCRIPTS_MAX_LIMIT = 20
-KNOWLEDGE_FILE_EXTENSIONS = frozenset(
-    {
-        ".pdf",
-        ".docx",
-        ".html",
-        ".md",
-        ".csv",
-        ".txt",
-        ".json",
-        ".yaml",
-        ".yml",
-        ".xml",
-        ".tsv",
-        ".log",
-    }
-)
-KNOWLEDGE_FILE_MAX_BYTES = 20_000_000
+KNOWLEDGE_FILE_EXTENSIONS = frozenset(f".{ext}" for ext in DOCUMENT_CONTENT_TYPES)
 
 
 def _or_omit(value: typing.Any) -> typing.Any:
@@ -1254,6 +1243,7 @@ def get_knowledge_document(
 
 class KnowledgeDocumentUpload(typing.TypedDict, total=False):
     content: str
+    upload_id: str
     file_id: str
     file_path: str
     folder_id: str
@@ -1264,19 +1254,23 @@ class KnowledgeDocumentUpload(typing.TypedDict, total=False):
 def _knowledge_file_path(document: KnowledgeDocumentUpload) -> Path | None:
     """The checked local file to upload for ``document``, or None if it has none."""
     sources = [
-        key for key in ("content", "file_id", "file_path") if document.get(key)
+        key
+        for key in ("content", "upload_id", "file_id", "file_path")
+        if document.get(key)
     ]
     if len(sources) != 1:
         raise ValueError(
-            "Each document needs exactly one of `content`, `file_id`, or `file_path`."
+            "Each document needs exactly one of `content`, `upload_id`, `file_id`, "
+            "or `file_path`."
         )
     file_path = document.get("file_path")
     if not file_path:
         return None
     if _is_hosted:
         raise ValueError(
-            "Hosted MCP cannot read `file_path`. Pass `content`, or a `file_id` "
-            "from a file uploaded with purpose `knowledge_base_document`."
+            "Hosted MCP cannot read `file_path`. Call `create_file_upload` with "
+            "purpose `knowledge_base_document` to upload the file, then pass its "
+            "`upload_id` here."
         )
     path = Path(file_path).expanduser().resolve()
     if not path.is_file():
@@ -1289,8 +1283,13 @@ def _knowledge_file_path(document: KnowledgeDocumentUpload) -> Path | None:
             "`file_path` must be one of: "
             + ", ".join(sorted(KNOWLEDGE_FILE_EXTENSIONS))
         )
-    if path.stat().st_size > KNOWLEDGE_FILE_MAX_BYTES:
-        raise ValueError("`file_path` is larger than 20 MB.")
+    extension = path.suffix.lower().lstrip(".")
+    limit = max_document_bytes(extension)
+    if path.stat().st_size > limit:
+        raise ValueError(
+            f"`file_path` is larger than {limit // 1_000_000} MB, the limit for "
+            f".{extension} files."
+        )
     return path
 
 
@@ -1300,7 +1299,7 @@ def _knowledge_document_for_sdk(
     prepared: dict[str, typing.Any] = {
         key: value
         for key, value in document.items()
-        if key != "file_path" and value is not None
+        if key not in ("file_path", "upload_id") and value is not None
     }
     if path is not None:
         uploaded = extra_api.upload_file(
@@ -1313,6 +1312,10 @@ def _knowledge_document_for_sdk(
         if not isinstance(file_id, str) or not file_id:
             raise RuntimeError("files API did not return a file id")
         prepared["file_id"] = file_id
+    elif upload_id := document.get("upload_id"):
+        prepared["file_id"] = complete_file_upload(
+            _api_client(), upload_id.strip(), purpose="knowledge_base_document"
+        )
     return typing.cast(KnowledgeDocumentInput, prepared)
 
 
@@ -1320,12 +1323,17 @@ def _knowledge_document_for_sdk(
     annotations=_additive_tool("Create knowledge documents"),
     description="""
         Upload 1 to 100 documents agents can search during calls. Each needs
-        exactly one of `content` (text, up to 1 MB), `file_id` (a file already
-        uploaded with purpose `knowledge_base_document`), or `file_path` (an
-        absolute path on the local MCP server). `file_path` is uploaded for
-        you and must be a document under 20 MB (PDF, `.docx`, HTML, Markdown,
-        text, CSV, JSON, YAML, or XML). Hosted MCP
-        cannot read a path: pass `content` or `file_id`. Each document may set
+        exactly one of `content` (text, up to 1 MB), `upload_id` (hosted MCP
+        only), `file_id` (a file already uploaded with purpose
+        `knowledge_base_document`), or `file_path` (an absolute path on the
+        local MCP server, uploaded for you). Files can be PDF or
+        `.docx` up to 20 MB, HTML up to 5 MB, or Markdown, text, CSV, TSV,
+        JSON, YAML, XML, or log up to 1 MB, at most 10 per call.
+
+        Hosted MCP cannot read a path. For a file on the user's computer, call
+        `create_file_upload` with `purpose="knowledge_base_document"`, upload
+        the file, then pass its `upload_id`. Do not copy the file's text into
+        `content`, which can drop or change words. Each document may set
         `name`, `folder_id`, and `metadata` (string values, used to filter
         retrieval).
 

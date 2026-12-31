@@ -35,6 +35,7 @@ def _admin_tools_visible(monkeypatch) -> None:
         "cartesia_mcp.tool_visibility.resolve_admin_api_credential",
         lambda: "sk_car_admin_test.key",
     )
+    monkeypatch.setattr("cartesia_mcp.tool_visibility.hosted_mode_configured", lambda: True)
 
 
 @asynccontextmanager
