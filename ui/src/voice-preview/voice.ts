@@ -14,81 +14,19 @@ export type Voice = {
   accents?: (Locale | string)[] | null;
   locales?: (Locale | string)[] | null;
 };
-type Locale = { locale?: string | null; is_native?: boolean | null };
-
-const MULTI_ACCENT = new Set(["en", "es", "pt", "fr", "zh", "ar"]);
-
-const REGION_ADJECTIVES: Record<string, string> = {
-  US: "American",
-  GB: "British",
-  AU: "Australian",
-  CA: "Canadian",
-  IN: "Indian",
-  IE: "Irish",
-  NZ: "New Zealand",
-  ZA: "South African",
-  MX: "Mexican",
-  AR: "Argentine",
-  BR: "Brazilian",
-};
-
-// Region to show when a locale names only a language.
-const DEFAULT_REGIONS: Record<string, string> = {
-  en: "US",
-  es: "ES",
-  fr: "FR",
-  de: "DE",
-  it: "IT",
-  pt: "BR",
-  ja: "JP",
-  zh: "CN",
-  ko: "KR",
-  hi: "IN",
-  nl: "NL",
-  pl: "PL",
-  ru: "RU",
-  sv: "SE",
-  tr: "TR",
-  ar: "SA",
-  he: "IL",
-  id: "ID",
-  vi: "VN",
-  th: "TH",
-  uk: "UA",
-  da: "DK",
-  fi: "FI",
-  no: "NO",
-  el: "GR",
-  cs: "CZ",
-  ro: "RO",
-  hu: "HU",
-  ms: "MY",
-  tl: "PH",
-  bn: "BD",
-  ta: "IN",
-  te: "IN",
-};
+type Locale = { locale?: string | null; accent?: string | null; is_native?: boolean | null };
+/** `accent` is the ID the API takes. Only voices that list their accents have one. */
+export type Accent = { locale: string; accent?: string };
 
 const LANGUAGE_NAMES = new Intl.DisplayNames(["en"], { type: "language" });
-const REGION_NAMES = new Intl.DisplayNames(["en"], { type: "region" });
 
-function parseLocale(tag: string) {
-  const [language = "", region = ""] = tag.split(/[-_]/);
-  return { language: language.toLowerCase(), region: region.toUpperCase() };
-}
+/** The language alone, since the API rejects some of the locales that voices list. */
+export const localeLanguage = (tag: string) => tag.split("-")[0] || "en";
 
-/** The two-letter language `text_to_speech` takes. */
-export const localeLanguage = (tag: string) => parseLocale(tag).language;
-
-/** `en-GB` → `English (British)` */
+/** `en-GB` → `British English` */
 export function localeLabel(tag: string) {
-  const { language, region } = parseLocale(tag);
   try {
-    const name = LANGUAGE_NAMES.of(language) ?? language;
-    // Only languages with several common accents need their usual region: `de-DE` is just German.
-    const isUsual = DEFAULT_REGIONS[language] === region && !MULTI_ACCENT.has(language);
-    if (!region || isUsual) return name;
-    return `${name} (${REGION_ADJECTIVES[region] ?? REGION_NAMES.of(region) ?? region})`;
+    return LANGUAGE_NAMES.of(tag) ?? tag;
   } catch {
     return tag;
   }
@@ -96,20 +34,31 @@ export function localeLabel(tag: string) {
 
 /** The flag emoji for a locale, or "" when it has no known region. */
 export function localeFlag(tag: string) {
-  const { language, region } = parseLocale(tag);
-  const code = region || DEFAULT_REGIONS[language] || "";
-  if (!/^[A-Z]{2}$/.test(code)) return "";
-  return String.fromCodePoint(...[...code].map((char) => 0x1f1e6 + char.charCodeAt(0) - 65));
+  let region: string | undefined;
+  try {
+    // A tag that names only a language gets that language's most likely region.
+    region = new Intl.Locale(tag).maximize().region;
+  } catch {
+    return "";
+  }
+  if (!region || !/^[A-Z]{2}$/.test(region)) return "";
+  return String.fromCodePoint(...[...region].map((char) => 0x1f1e6 + char.charCodeAt(0) - 65));
 }
 
-/** The locales a voice speaks, native first. Library voices list them under `accents`. */
-export function voiceLocales({ accents, locales, language, country }: Voice) {
-  const tags = [...(accents ?? []), ...(locales ?? [])]
+/** One accent for each locale a voice speaks, native first. */
+export function voiceAccents({ accents, locales, language, country }: Voice): Accent[] {
+  const found = new Map<string, Accent>();
+  const entries = [...(accents ?? []), ...(locales ?? [])]
     .map((entry) => (typeof entry === "string" ? { locale: entry } : entry))
-    .sort((a: Locale, b: Locale) => Number(b.is_native ?? false) - Number(a.is_native ?? false))
-    .flatMap(({ locale }) => locale || []);
-  if (tags.length === 0 && language) tags.push(country ? `${language}-${country}` : language);
-  return [...new Set(tags)];
+    .sort((a: Locale, b: Locale) => Number(b.is_native ?? false) - Number(a.is_native ?? false));
+  for (const { locale, accent } of entries) {
+    const tag = locale?.replaceAll("_", "-");
+    if (tag && !found.has(tag)) found.set(tag, { locale: tag, accent: accent ?? undefined });
+  }
+  if (found.size === 0 && language) {
+    return [{ locale: country ? `${language}-${country}` : language }];
+  }
+  return [...found.values()];
 }
 
 /** `young_adult` → `Young Adult` */

@@ -23,6 +23,7 @@ class GeneratedAudioResult(typing.TypedDict, total=False):
     voice_id: str | None
     model_id: str | None
     language: str | None
+    accent: str | None
     emotion: str | None
     speed: float | None
     volume: float | None

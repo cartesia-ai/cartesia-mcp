@@ -82,7 +82,7 @@ Keep this table in sync with `@mcp.tool` registrations in `cartesia_mcp/server.p
 
 | Tool | Description |
 |------|-------------|
-| `text_to_speech` | Convert text to audio; optional `output_path` (local server), speed, volume, emotion, pronunciation dict, and `word_timestamps` (per-word `start`/`end`; needs `wav` or `raw` with `pcm_s16le`). Default `save=true` returns `file_id` and a 24h `download_url`. |
+| `text_to_speech` | Convert text to audio; optional `output_path` (local server), speed, volume, emotion, accent, pronunciation dict, and `word_timestamps` (per-word `start`/`end`; needs `wav` or `raw` with `pcm_s16le`). Default `save=true` returns `file_id` and a 24h `download_url`. |
 | `create_file_upload` | Hosted only: get a one-file upload command, so `clone_voice`, `speech_to_text` or `create_knowledge_documents` can use a file from your computer |
 | `speech_to_text` | Transcribe audio from `upload_id`, `file_id` or a server `file_path` (`mode=batch` default, or `mode=stream`) |
 | `list_voices` | List available voices (filter by language, search, gender, etc.) |

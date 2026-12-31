@@ -3,22 +3,24 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { errorText, isRecord, readData, type ToolResult } from "../shared/tool-result.ts";
 import { createPlayer } from "./player.ts";
+import { type Accent, localeLanguage } from "./voice.ts";
 import type { Stamp } from "./words.ts";
 
-/** What to say, and in which language. */
-export type Line = { text: string; language: string };
+/** What to say, and in which language and accent. */
+export type Line = Accent & { text: string };
 type Clip = { audio: Uint8Array; stamps: Stamp[] };
 
 const isStamp = (value: unknown): value is Stamp =>
   isRecord(value) && typeof value.word === "string" && typeof value.start === "number";
 
-async function generate(app: App, voiceId: string, { text, language }: Line): Promise<Clip> {
+async function generate(app: App, voiceId: string, { text, locale, accent }: Line): Promise<Clip> {
   const result = (await app.callServerTool({
     name: "text_to_speech",
     arguments: {
       transcript: text,
       voice_id: voiceId,
-      language,
+      language: localeLanguage(locale),
+      accent,
       output_format: { container: "wav", encoding: "pcm_s16le", sample_rate: 44100 },
       word_timestamps: true,
       // The card only plays the clip. Not saving it skips an upload of about 3 seconds.
@@ -35,7 +37,7 @@ async function generate(app: App, voiceId: string, { text, language }: Line): Pr
   };
 }
 
-const keyOf = ({ text, language }: Line) => `${language}\n${text}`;
+const keyOf = ({ text, locale }: Line) => `${locale}\n${text}`;
 
 /** Generates and plays a voice's lines, keeping each clip in case it is played again. */
 export function useClips(app: App | null, voiceId: string | undefined) {

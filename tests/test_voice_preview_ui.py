@@ -84,6 +84,7 @@ def test_word_timestamps_generate_over_sse_and_save(
             "voice_id": "voice_abc",
             "output_format": WAV_S16,
             "language": "es",
+            "accent": "mexican",
             "speed": 1.2,
             "word_timestamps": True,
             # The local server also keeps a copy; keep it out of the repo.
@@ -97,6 +98,7 @@ def test_word_timestamps_generate_over_sse_and_save(
     assert kwargs["add_timestamps"] is True
     assert kwargs["output_format"] == {"container": "raw", "encoding": "pcm_s16le", "sample_rate": 24000}
     assert kwargs["language"] == "es"
+    assert kwargs["extra_body"] == {"accent": "mexican"}
     assert kwargs["generation_config"] == {"speed": 1.2}
     assert "save" not in kwargs
 

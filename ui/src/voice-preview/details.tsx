@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 
 import { ActionButton } from "../shared/button.tsx";
 import { copyText } from "../shared/clipboard.ts";
-import { localeFlag, localeLabel, titleCase, type Voice, voiceLocales } from "./voice.ts";
+import { localeFlag, localeLabel, titleCase, type Voice, voiceAccents } from "./voice.ts";
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -15,7 +15,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function Languages({ voice }: { voice: Voice }) {
-  const locales = voiceLocales(voice);
+  const locales = voiceAccents(voice).map(({ locale }) => locale);
   const names = locales.map((locale) => (
     <li key={locale}>
       <span aria-hidden="true">{localeFlag(locale)}</span> {localeLabel(locale)}
@@ -46,7 +46,7 @@ export function Details({ voice, voiceId }: { voice: Voice; voiceId: string }) {
         </div>
       </Row>
       {voice.description && <Row label="Description">{voice.description}</Row>}
-      {voiceLocales(voice).length > 0 && (
+      {voiceAccents(voice).length > 0 && (
         <Row label="Languages">
           <Languages voice={voice} />
         </Row>

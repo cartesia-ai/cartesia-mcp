@@ -10,13 +10,14 @@ import { useClips } from "./clips.ts";
 import { Details } from "./details.tsx";
 import { ScriptBox } from "./script-box.tsx";
 import {
+  type Accent,
   localeFlag,
   localeLabel,
   localeLanguage,
   sampleLine,
   shareUrl,
   type Voice,
-  voiceLocales,
+  voiceAccents,
 } from "./voice.ts";
 
 const GENDERS: Record<string, string> = {
@@ -92,17 +93,18 @@ export function VoicePreview() {
   }, [stop]);
 
   const name = voice?.name?.trim() || "Voice";
-  const locales = voice ? voiceLocales(voice) : [];
-  const locale = locales.find((tag) => tag === draft.locale) ?? locales[0] ?? "en";
-  const language = localeLanguage(locale);
-  const sample = sampleLine(name, language);
-  const line = { text: draft.text ?? sample, language };
+  const accents = voice ? voiceAccents(voice) : [];
+  const locales = accents.map(({ locale }) => locale);
+  const { locale, accent }: Accent = accents.find((item) => item.locale === draft.locale) ??
+    accents[0] ?? { locale: "en" };
+  const sample = sampleLine(name, localeLanguage(locale));
+  const line = { text: draft.text ?? sample, locale, accent };
   const isEdited = draft.text !== null;
 
   // Edited lines wait for Play, since each one costs credits.
   useEffect(() => {
-    if (!isEdited) prepare({ text: sample, language })?.catch(() => {});
-  }, [prepare, isEdited, sample, language]);
+    if (!isEdited) prepare({ text: sample, locale, accent })?.catch(() => {});
+  }, [prepare, isEdited, sample, locale, accent]);
 
   if (result?.isError || failure) {
     const reason = result ? errorText(result, "Couldn’t load this voice.") : failure;

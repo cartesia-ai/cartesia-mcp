@@ -567,6 +567,10 @@ def text_to_speech(
         typing.Optional[SupportedLanguage],
         Field(description="Language of the transcript as an ISO 639-1 code (e.g. `en`, `es`)."),
     ] = None,
+    accent: typing.Annotated[
+        typing.Optional[str],
+        Field(description="Accent `id` from the voice's `accents` in `get_voice` (e.g. `mexican`). Usually unnecessary: by default the voice uses its closest accent for `language`."),
+    ] = None,
     duration: typing.Annotated[
         typing.Optional[float],
         Field(description="The maximum duration of the audio in seconds. You do not usually need to specify this. If the duration is not appropriate for the length of the transcript, the output audio may be truncated."),
@@ -621,6 +625,8 @@ def text_to_speech(
         tts_kwargs["generation_config"] = generation_config
     if duration is not None:
         _merge_extra_body(tts_kwargs, {"duration": duration})
+    if accent is not None:
+        _merge_extra_body(tts_kwargs, {"accent": accent})
     words = None
     result = None
     if word_timestamps:
@@ -660,6 +666,7 @@ def text_to_speech(
         optional_fields = {
             "model_id": model_id,
             "language": language,
+            "accent": accent,
             "emotion": emotion,
             "speed": speed,
             "volume": volume,

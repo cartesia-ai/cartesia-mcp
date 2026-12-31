@@ -33,9 +33,9 @@ function locateStamps(text: string, stamps: Stamp[]) {
 }
 
 /** Splits a transcript into words and the text between them, with each word's start time. */
-export function timeWords(text: string, stamps: Stamp[], duration: number, language: string) {
+export function timeWords(text: string, stamps: Stamp[], duration: number, locale: string) {
   // The language's own rules, since many scripts don't put spaces between words.
-  const segments = [...new Intl.Segmenter(language, { granularity: "word" }).segment(text)];
+  const segments = [...new Intl.Segmenter(locale, { granularity: "word" }).segment(text)];
   const located = locateStamps(text, stamps);
   const estimates = estimateStarts(
     segments.filter((segment) => segment.isWordLike).map((segment) => segment.segment),

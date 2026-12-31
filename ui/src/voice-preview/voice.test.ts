@@ -1,26 +1,28 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { localeFlag, localeLabel, shareUrl, voiceLocales } from "./voice.ts";
+import { localeFlag, localeLabel, shareUrl, voiceAccents } from "./voice.ts";
 
-test("locale labels name the accent only when it matters", () => {
-  assert.equal(localeLabel("en-US"), "English (American)");
-  assert.equal(localeLabel("en_GB"), "English (British)");
-  assert.equal(localeLabel("de-DE"), "German");
-  assert.equal(localeLabel("de"), "German");
-  assert.equal(localeLabel("fr-CA"), "French (Canadian)");
-});
-
-test("flags fall back to a language's usual region", () => {
-  assert.equal(localeFlag("en_GB"), "🇬🇧");
+test("locales show their accent and flag", () => {
+  assert.equal(localeLabel("en-GB"), "British English");
+  assert.equal(localeLabel("not a locale"), "not a locale");
+  assert.equal(localeFlag("en-GB"), "🇬🇧");
   assert.equal(localeFlag("ja"), "🇯🇵");
   assert.equal(localeFlag("xx"), "");
+  assert.equal(localeFlag("not a locale"), "");
 });
 
-test("voice locales come from accents, native first", () => {
-  const accents = [{ locale: "es-MX" }, { locale: "en-US", is_native: true }];
-  assert.deepEqual(voiceLocales({ language: "en", locales: [], accents }), ["en-US", "es-MX"]);
-  assert.deepEqual(voiceLocales({ language: "en", country: "GB", locales: [] }), ["en-GB"]);
+test("voice accents are native first, with one for each locale", () => {
+  const accents = [
+    { locale: "es-MX", accent: "mexican" },
+    { locale: "en-US", accent: "general-american", is_native: true },
+    { locale: "en-US", accent: "southern-us" },
+  ];
+  assert.deepEqual(voiceAccents({ language: "en", locales: [], accents }), [
+    { locale: "en-US", accent: "general-american" },
+    { locale: "es-MX", accent: "mexican" },
+  ]);
+  assert.deepEqual(voiceAccents({ language: "en", country: "GB" }), [{ locale: "en-GB" }]);
 });
 
 test("share links open the Playground on the same line", () => {

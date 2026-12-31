@@ -54,10 +54,11 @@ const VOICE = {
   use_cases: ["customer_support", "scheduling"],
   language: "en",
   accents: [
-    { locale: "en-US", is_native: true },
-    { locale: "es-MX", is_native: false },
-    { locale: "he-IL", is_native: false },
-    { locale: "ja-JP", is_native: false },
+    { accent: "general-american", locale: "en-US", is_native: true },
+    { accent: "castilian", locale: "es-ES", is_native: false },
+    { accent: "mexican", locale: "es-MX", is_native: false },
+    { accent: "israeli", locale: "he-IL", is_native: false },
+    { accent: "standard-japanese", locale: "ja-JP", is_native: false },
   ],
 };
 const AGENT = {

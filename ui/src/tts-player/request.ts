@@ -11,6 +11,7 @@ export type Generation = {
   model_id?: string;
   cartesia_version?: string;
   language?: string | null;
+  accent?: string | null;
   speed?: number | string | null;
   volume?: number | string | null;
   emotion?: unknown;
@@ -73,6 +74,7 @@ export function curlSnippet(payload: Generation) {
     transcript: payload.transcript,
     voice: payload.voice_id,
     language: payload.language || undefined,
+    accent: payload.accent || undefined,
     output_format: {
       container: format.container,
       encoding: format.encoding || undefined,

@@ -17,8 +17,8 @@ function ReadAlong({ player, line, stamps }: ReadAlongProps) {
   const box = useRef<HTMLDivElement>(null);
   const [spoken, setSpoken] = useState(-1);
   const tokens = useMemo(
-    () => timeWords(line.text, stamps, player.duration(), line.language),
-    [player, line.text, line.language, stamps],
+    () => timeWords(line.text, stamps, player.duration(), line.locale),
+    [player, line.text, line.locale, stamps],
   );
 
   useAnimationFrame(true, () => {
@@ -34,7 +34,7 @@ function ReadAlong({ player, line, stamps }: ReadAlongProps) {
   return (
     <div
       ref={box}
-      lang={line.language}
+      lang={line.locale}
       dir="auto"
       className={clsx(TEXT, "relative wrap-break-word whitespace-pre-wrap")}
     >
@@ -77,7 +77,7 @@ export function ScriptBox({ player, line, stamps, editor, onChange, onPlay }: Sc
       ref={editor}
       aria-label="What the voice says"
       placeholder="Type something for this voice to say"
-      lang={line.language}
+      lang={line.locale}
       dir="auto"
       maxLength={MAX_LENGTH}
       value={line.text}
