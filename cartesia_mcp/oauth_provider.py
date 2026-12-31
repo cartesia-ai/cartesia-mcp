@@ -59,6 +59,9 @@ _HTTPS_REDIRECT_EXACT = frozenset(
         ("api.viktor.com", "/api/mcp/callback"),
         # Truto hosted MCP connections (https://truto.one).
         ("api.truto.one", "/connect/cartesiamcp/callback"),
+        # Kylon hosted MCP client (production and development).
+        ("app.kylon.io", "/api/auth/callback/remote-mcp"),
+        ("dev.purework.ai", "/api/auth/callback/remote-mcp"),
         # Lightsage Agent Experience evals (https://lightsage.com).
         ("app.lightsage.com", "/integrations/callback/mcp"),
         # Elaichi hosted MCP gateway (https://elaichi.ai).
