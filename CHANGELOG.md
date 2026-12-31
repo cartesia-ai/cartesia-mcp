@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.29.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.28.0...cartesia-mcp-v1.29.0) (2026-12-31)
+
+
+### Features
+
+* upload local audio and documents to hosted MCP ([#298](https://github.com/cartesia-ai/cartesia-mcp/issues/298)) ([8d6276b](https://github.com/cartesia-ai/cartesia-mcp/commit/8d6276badffae32e87fbc835bf092f7cbebe7e84))
+
+
+### Bug Fixes
+
+* allowlist Kylon hosted MCP OAuth callbacks ([#294](https://github.com/cartesia-ai/cartesia-mcp/issues/294)) ([9b0365f](https://github.com/cartesia-ai/cartesia-mcp/commit/9b0365f0c07d5541611929b6ab30ce216d2db2eb))
+
 ## [1.28.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.27.4...cartesia-mcp-v1.28.0) (2026-12-29)
 
 
