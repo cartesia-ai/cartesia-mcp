@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import re
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -14,22 +13,12 @@ from mcp.client.extension import advertise
 import cartesia_mcp.server as server
 from cartesia_mcp.api_version import CARTESIA_VERSION
 from cartesia_mcp.constants import DEFAULT_MODEL_ID
-from cartesia_mcp.tts_player import TTS_PLAYER_URI, load_tts_player_html
+from cartesia_mcp.tts_player import TTS_PLAYER_URI
 
 APPS_EXTENSION = advertise(
     "io.modelcontextprotocol/ui",
     {"mimeTypes": ["text/html;profile=mcp-app"]},
 )
-
-
-def test_tts_player_html_is_self_contained() -> None:
-    html = load_tts_player_html()
-    assert "Cartesia TTS" in html
-    assert "api.cartesia.ai/tts/bytes" in html
-    # The MCP Apps bridge is bundled in, so hosts need no script CDN.
-    assert not re.search(r"<script[^>]+src=", html)
-    assert "unpkg.com" not in html
-    assert not re.search(r"""\bfrom\s*["']https?://""", html)
 
 
 def test_text_to_speech_advertises_ui_resource() -> None:

@@ -20,6 +20,10 @@ def configure_hosted_mode(enabled: bool = True) -> None:
     _hosted_mode = enabled
 
 
+def hosted_mode_configured() -> bool:
+    return _hosted_mode
+
+
 def configure_stdio_credentials(
     api_key: str,
     admin_api_key: str | None,
@@ -31,6 +35,17 @@ def configure_stdio_credentials(
 
 def set_hosted_admin_credential(admin_credential: str | None) -> None:
     _hosted_admin_credential.set(admin_credential)
+
+
+def get_mcp_oauth_bearer() -> str | None:
+    """Return the opaque OAuth bearer for this hosted session, if present."""
+    try:
+        from mcp.server.auth.middleware.auth_context import get_access_token
+    except ImportError:
+        return None
+    access = get_access_token()
+    bearer = (access.claims or {}).get("mcp_access_token") if access else None
+    return bearer if isinstance(bearer, str) and bearer else None
 
 
 def resolve_api_credential() -> str:

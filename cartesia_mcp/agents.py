@@ -3,10 +3,14 @@
 import typing
 from pathlib import Path
 
+import httpx
 from cartesia import omit
 from cartesia.types.agent_create_params import Config as AgentCreateConfig
 from cartesia.types.agent_update_params import Config as AgentUpdateConfig
 from cartesia.types.agents.call_create_params import OutboundCall
+from cartesia.types.agents.calls.batch_create_params import (
+    Recipient as BatchRecipient,
+)
 from cartesia.types.agents.knowledge_base.document_create_bulk_params import (
     Document as KnowledgeDocumentInput,
 )
@@ -19,15 +23,27 @@ from cartesia.types.agents.tool_update_params import ToolUpdateParams
 from cartesia.types.agents.traffic_allocation_update_params import (
     Target as TrafficAllocationTarget,
 )
+from mcp.server.apps import client_supports_apps
+from mcp.server.mcpserver import Context
+from mcp.types import CallToolResult
 from pydantic import Field
 
 from cartesia_mcp import extra_api
+from cartesia_mcp.api_version import CARTESIA_VERSION
 from cartesia_mcp.branding import (
     PLAYGROUND_URL,
     playground_agent_url,
 )
+from cartesia_mcp.cards import card_meta
 from cartesia_mcp.extra_api import (
     UsageInterval,
+)
+from cartesia_mcp.managed_agent_preview import (
+    MANAGED_AGENT_PREVIEW_URI,
+    AgentId,
+    Overrides,
+    Variables,
+    managed_agent_preview_result,
 )
 from cartesia_mcp.mcp_app import (
     _additive_tool,
@@ -38,6 +54,11 @@ from cartesia_mcp.mcp_app import (
     _real_world_tool,
     _require_admin_client,
     mcp,
+)
+from cartesia_mcp.uploads import (
+    DOCUMENT_CONTENT_TYPES,
+    complete_file_upload,
+    max_document_bytes,
 )
 from cartesia_mcp.utils import (
     agent_call_list_to_result,
@@ -67,25 +88,8 @@ def list_agent_models() -> dict[str, typing.Any]:
 
 AgentCallDetail = typing.Literal["condensed", "full"]
 PhoneNumberProviderType = typing.Literal["twilio", "cartesia", "sip_trunk"]
-AGENT_CALL_LOGS_MAX_CHARS = 100_000
 AGENT_CALLS_WITH_TRANSCRIPTS_MAX_LIMIT = 20
-KNOWLEDGE_FILE_EXTENSIONS = frozenset(
-    {
-        ".pdf",
-        ".docx",
-        ".html",
-        ".md",
-        ".csv",
-        ".txt",
-        ".json",
-        ".yaml",
-        ".yml",
-        ".xml",
-        ".tsv",
-        ".log",
-    }
-)
-KNOWLEDGE_FILE_MAX_BYTES = 20_000_000
+KNOWLEDGE_FILE_EXTENSIONS = frozenset(f".{ext}" for ext in DOCUMENT_CONTENT_TYPES)
 
 
 def _or_omit(value: typing.Any) -> typing.Any:
@@ -150,6 +154,49 @@ def get_agent(
     ],
 ) -> dict[str, typing.Any]:
     return _agent_with_playground_url(_api_client().agents.retrieve(agent_id))
+
+
+@mcp.tool(
+    annotations=_additive_tool("Preview agent"),
+    meta=card_meta(MANAGED_AGENT_PREVIEW_URI),
+    description=(
+        "Open an in-chat voice preview for a Managed Agent. Pass proposed edits as config_overrides. "
+        "The user starts the browser call from the card. This does not publish edits or dial a phone number."
+    ),
+)
+def preview_agent(
+    agent_id: AgentId,
+    config_overrides: Overrides = None,
+    dynamic_variables: Variables = None,
+    start_call: typing.Annotated[
+        bool, Field(description="Set only by the card, when the user starts a call.")
+    ] = False,
+    *,
+    ctx: Context,
+) -> CallToolResult:
+    agent = _api_client().agents.retrieve(agent_id)
+    result = managed_agent_preview_result(
+        agent_id,
+        agent.name,
+        config_overrides,
+        dynamic_variables,
+        shows_card=client_supports_apps(ctx),
+    )
+    if not start_call:
+        return result
+    # The platform authenticates the agent against the current MCP caller and
+    # validates the overrides. Only its single-use call credential reaches the app.
+    session = _api_client().agents.sessions.create_websocket(
+        agent_id,
+        config_overrides=config_overrides or omit,
+        dynamic_variables=dynamic_variables or omit,
+    )
+    url = httpx.URL(session.url).copy_merge_params(
+        {"access_token": session.token, "cartesia_version": CARTESIA_VERSION}
+    )
+    return result.model_copy(
+        update={"meta": {**(result.meta or {}), "session": {"url": str(url)}}}
+    )
 
 
 @mcp.tool(
@@ -544,7 +591,7 @@ def list_agent_calls(
         turn's role, text, timing in seconds, interruption, TTS time to first
         byte, and tool calls with arguments and results (long results are
         truncated; `result_chars` is the full length). Pass `detail="full"` for
-        the raw API payload. Runtime log lines are in `get_agent_call_logs`.
+        the raw API payload.
 
         The agent's current config may have changed since the call. To read
         the config that actually ran, pass `agent_id` and `agent_version_id`
@@ -564,37 +611,6 @@ def get_agent_call(
     if detail == "full":
         return call
     return condense_agent_call(call)
-
-
-@mcp.tool(
-    annotations=_read_only_tool("Get agent call logs"),
-    description="""
-        Get the runtime log lines for one Managed Agent call. The transcript
-        does not include them. Check these first when a call failed or a tool
-        did not run.
-
-        Returns up to about 100,000 characters of lines; `truncated` is true
-        when later lines were dropped.
-        """)
-def get_agent_call_logs(
-    call_id: typing.Annotated[
-        str,
-        Field(min_length=1, description="Call ID (`ac_...`) from `list_agent_calls`."),
-    ],
-) -> dict[str, typing.Any]:
-    response = _api_client().agents.calls.logs(call_id)
-    kept: list[str] = []
-    size = 0
-    for line in response.logs:
-        if size + len(line) > AGENT_CALL_LOGS_MAX_CHARS:
-            break
-        kept.append(line)
-        size += len(line)
-    return {
-        **response.to_dict(mode="json"),
-        "logs": kept,
-        "truncated": len(kept) < len(response.logs),
-    }
 
 
 @mcp.tool(
@@ -1225,6 +1241,7 @@ def get_knowledge_document(
 
 class KnowledgeDocumentUpload(typing.TypedDict, total=False):
     content: str
+    upload_id: str
     file_id: str
     file_path: str
     folder_id: str
@@ -1235,19 +1252,23 @@ class KnowledgeDocumentUpload(typing.TypedDict, total=False):
 def _knowledge_file_path(document: KnowledgeDocumentUpload) -> Path | None:
     """The checked local file to upload for ``document``, or None if it has none."""
     sources = [
-        key for key in ("content", "file_id", "file_path") if document.get(key)
+        key
+        for key in ("content", "upload_id", "file_id", "file_path")
+        if document.get(key)
     ]
     if len(sources) != 1:
         raise ValueError(
-            "Each document needs exactly one of `content`, `file_id`, or `file_path`."
+            "Each document needs exactly one of `content`, `upload_id`, `file_id`, "
+            "or `file_path`."
         )
     file_path = document.get("file_path")
     if not file_path:
         return None
     if _is_hosted:
         raise ValueError(
-            "Hosted MCP cannot read `file_path`. Pass `content`, or a `file_id` "
-            "from a file uploaded with purpose `knowledge_base_document`."
+            "Hosted MCP cannot read `file_path`. Call `create_file_upload` with "
+            "purpose `knowledge_base_document` to upload the file, then pass its "
+            "`upload_id` here."
         )
     path = Path(file_path).expanduser().resolve()
     if not path.is_file():
@@ -1260,8 +1281,13 @@ def _knowledge_file_path(document: KnowledgeDocumentUpload) -> Path | None:
             "`file_path` must be one of: "
             + ", ".join(sorted(KNOWLEDGE_FILE_EXTENSIONS))
         )
-    if path.stat().st_size > KNOWLEDGE_FILE_MAX_BYTES:
-        raise ValueError("`file_path` is larger than 20 MB.")
+    extension = path.suffix.lower().lstrip(".")
+    limit = max_document_bytes(extension)
+    if path.stat().st_size > limit:
+        raise ValueError(
+            f"`file_path` is larger than {limit // 1_000_000} MB, the limit for "
+            f".{extension} files."
+        )
     return path
 
 
@@ -1271,7 +1297,7 @@ def _knowledge_document_for_sdk(
     prepared: dict[str, typing.Any] = {
         key: value
         for key, value in document.items()
-        if key != "file_path" and value is not None
+        if key not in ("file_path", "upload_id") and value is not None
     }
     if path is not None:
         uploaded = extra_api.upload_file(
@@ -1284,6 +1310,10 @@ def _knowledge_document_for_sdk(
         if not isinstance(file_id, str) or not file_id:
             raise RuntimeError("files API did not return a file id")
         prepared["file_id"] = file_id
+    elif upload_id := document.get("upload_id"):
+        prepared["file_id"] = complete_file_upload(
+            _api_client(), upload_id.strip(), purpose="knowledge_base_document"
+        )
     return typing.cast(KnowledgeDocumentInput, prepared)
 
 
@@ -1291,12 +1321,17 @@ def _knowledge_document_for_sdk(
     annotations=_additive_tool("Create knowledge documents"),
     description="""
         Upload 1 to 100 documents agents can search during calls. Each needs
-        exactly one of `content` (text, up to 1 MB), `file_id` (a file already
-        uploaded with purpose `knowledge_base_document`), or `file_path` (an
-        absolute path on the local MCP server). `file_path` is uploaded for
-        you and must be a document under 20 MB (PDF, `.docx`, HTML, Markdown,
-        text, CSV, JSON, YAML, or XML). Hosted MCP
-        cannot read a path: pass `content` or `file_id`. Each document may set
+        exactly one of `content` (text, up to 1 MB), `upload_id` (hosted MCP
+        only), `file_id` (a file already uploaded with purpose
+        `knowledge_base_document`), or `file_path` (an absolute path on the
+        local MCP server, uploaded for you). Files can be PDF or
+        `.docx` up to 20 MB, HTML up to 5 MB, or Markdown, text, CSV, TSV,
+        JSON, YAML, XML, or log up to 1 MB, at most 10 per call.
+
+        Hosted MCP cannot read a path. For a file on the user's computer, call
+        `create_file_upload` with `purpose="knowledge_base_document"`, upload
+        the file, then pass its `upload_id`. Do not copy the file's text into
+        `content`, which can drop or change words. Each document may set
         `name`, `folder_id`, and `metadata` (string values, used to filter
         retrieval).
 
@@ -1461,9 +1496,9 @@ def get_event_webhook(
     description=f"""
         Change an event webhook's name, URL, or disabled state. Send only the fields to change.
 
-        Every agent using this webhook picks up the change right away, so confirm it with the user. A disabled webhook receives no requests.
+        Every agent using this webhook picks up the change right away, so confirm it with the user. A new URL also applies to pending retries. A disabled webhook receives no new requests, and pending retries fail while it stays disabled.
 
-        The signing secret can't be changed. To rotate it, have the user create a new webhook at {_PLAYGROUND_WEBHOOKS_URL}, then move agents to it.
+        The signing secret can't be changed. To rotate it, have the user create a new webhook at {_PLAYGROUND_WEBHOOKS_URL} and move agents to it. Keep the old webhook enabled until existing calls and their deliveries finish.
         """,
 )
 def update_event_webhook(
@@ -1501,7 +1536,7 @@ def update_event_webhook(
     description="""
         Permanently delete an event webhook. Confirm its name and URL with the user first.
 
-        The API refuses while a managed agent's current version uses the webhook. Remove it from those agents with `update_agent` first.
+        The API refuses while a managed agent's current version uses the webhook. Remove it from those agents with `update_agent` first. Deleting cancels the webhook's pending retries.
         """,
 )
 def delete_event_webhook(
@@ -2016,6 +2051,13 @@ def delete_phone_provider(
         config, such as the welcome message, instructions, or a per-call
         voicemail message (set `config.system_tools.voicemail_detection.message`
         to `{{voicemail_message}}`; an empty value hangs up without a message).
+        For a managed agent, an entry can also set `config_overrides` to change
+        the agent's settings for that call only, such as `instructions`,
+        `initial_message`, `language` or `audio.output.voice_id`; omitted
+        fields keep the agent's values. Invalid overrides fail only that
+        destination. Setting `config_overrides` skips the pre-call webhook, so
+        also pass any `{{name}}` the initial message uses in that entry's
+        `dynamic_variables`.
         Each result in `calls` has an `agent_call_id` for `get_agent_call`, or
         an `error`. For many numbers use `create_call_batch`.
         """,
@@ -2031,7 +2073,10 @@ def create_agent_calls(
     ],
     outbound_calls: typing.Annotated[
         list[OutboundCall],
-        Field(min_length=1, description="Destinations and per-call dynamic variables."),
+        Field(
+            min_length=1,
+            description="Destinations, each with optional dynamic variables and config overrides.",
+        ),
     ],
     max_call_duration_minutes: typing.Annotated[
         typing.Optional[int],
@@ -2159,6 +2204,15 @@ def get_call_batch(
         `list_phone_numbers`. `target_concurrency_limit` caps simultaneous calls
         and defaults to half the organization's limit. `region` applies to
         SIP-trunk numbers only.
+
+        Each recipient has `to_number` in E.164 format and optional
+        `dynamic_variables`. For a managed agent, a recipient can also set
+        `config_overrides` to change the agent's settings for that call only,
+        the same way as in `create_agent_calls`; omitted fields keep the
+        agent's values. Overrides are validated when the batch is created and
+        again when each call is dialed. Setting `config_overrides` skips the
+        pre-call webhook, so also pass any `{{name}}` the initial message uses
+        in that recipient's `dynamic_variables`.
         """,
 )
 def create_call_batch(
@@ -2174,8 +2228,11 @@ def create_call_batch(
         str, Field(min_length=1, description="Label for the batch.")
     ],
     recipients: typing.Annotated[
-        list[OutboundCall],
-        Field(min_length=1, description="Destinations and per-call dynamic variables."),
+        list[BatchRecipient],
+        Field(
+            min_length=1,
+            description="Destinations, each with optional dynamic variables and config overrides.",
+        ),
     ],
     scheduled_at: typing.Annotated[
         typing.Optional[str],

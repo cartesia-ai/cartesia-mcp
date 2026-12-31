@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Download the skills folder of cartesia-ai/skills at SKILLS_REF into cartesia_mcp/skills/.
-Builds run this before packaging; bump SKILLS_REF to ship newer skills.
+Builds run this before packaging; the Bump Skills workflow keeps SKILLS_REF current.
 
     python scripts/fetch_skills.py
 """
@@ -14,7 +14,7 @@ import tarfile
 import urllib.request
 from pathlib import Path
 
-SKILLS_REF = "d60f9bf0db04a0572fafa94bbaccf2a4452dd8ac"
+SKILLS_REF = "698e4a3b4f2934ea17c60bd62d603f2622095946"
 TARBALL_URL = f"https://codeload.github.com/cartesia-ai/skills/tar.gz/{SKILLS_REF}"
 DEST = Path(__file__).resolve().parents[1] / "cartesia_mcp" / "skills"
 

@@ -45,7 +45,18 @@ def _reset_store() -> None:
         ("https://api.devin.ai/mcp/oauth/callback", True),
         ("https://api.viktor.com/api/mcp/callback", True),
         ("https://api.truto.one/connect/cartesiamcp/callback", True),
+        ("https://app.kylon.io/api/auth/callback/remote-mcp", True),
+        ("https://dev.purework.ai/api/auth/callback/remote-mcp", True),
         ("https://app.lightsage.com/integrations/callback/mcp", True),
+        ("https://auth.elaichi.ai/connect/cartesia-mcp/callback", True),
+        ("https://grok.com/connectors-oauth-exchange-code/", True),
+        ("https://console.x.ai/connectors-oauth-exchange-code/", True),
+        ("https://agent.meta.ai/api/hatch/oauth/callback", True),
+        ("https://muse.ai/api/hatch/oauth/callback", True),
+        ("https://manus.im/api/webhook/mcp/callback", True),
+        ("https://app.lobehub.com/oauth/connector/callback", True),
+        ("https://openbot.run/mcp-sign-in/web", True),
+        ("https://openbot.run/mcp-sign-in/app", True),
         ("https://antigravity.google/oauth-callback", True),
         ("https://antigravity.google.com/oauth/callback", True),
         (
@@ -71,6 +82,18 @@ def _reset_store() -> None:
         ("raycast://extensions/oauth/callback", True),
         ("https://evil.attacker.com/steal", False),
         ("https://api.devin.ai/other", False),
+        ("https://app.kylon.io/api/auth/callback/remote-mcp/extra", False),
+        ("https://dev.purework.ai/other", False),
+        ("https://other.kylon.io/api/auth/callback/remote-mcp", False),
+        ("http://app.kylon.io/api/auth/callback/remote-mcp", False),
+        ("https://grok.com/connectors-oauth-exchange-code", False),
+        ("https://grok.com/other", False),
+        ("https://console.x.ai/other", False),
+        ("https://agent.meta.ai/other", False),
+        ("https://muse.ai/other", False),
+        ("https://manus.im/other", False),
+        ("https://app.lobehub.com/other", False),
+        ("https://openbot.run/other", False),
         ("https://oauth-callbacks.cloudflareaccess.com/other", False),
         (
             "https://dash.cloudflare.com/abc123/one/access-controls/ai-controls/mcp-server/oauth-callback/x",
@@ -113,6 +136,27 @@ def test_extra_https_redirects_from_env(monkeypatch):
     assert (
         _redirect_uri_is_allowed("https://partner.example/mcp/oauth/callback") is False
     )
+
+
+def test_register_client_accepts_kylon_redirects():
+    _reset_store()
+    provider = CartesiaOAuthProvider(
+        playground_url="https://play.cartesia.ai",
+        mcp_server_url="https://mcp.cartesia.ai",
+    )
+    client = OAuthClientInformationFull(
+        client_id="kylon-client",
+        client_secret=None,
+        redirect_uris=[
+            AnyUrl("https://app.kylon.io/api/auth/callback/remote-mcp"),
+            AnyUrl("https://dev.purework.ai/api/auth/callback/remote-mcp"),
+        ],
+        client_name="Kylon",
+        grant_types=["authorization_code", "refresh_token"],
+        token_endpoint_auth_method="none",
+    )
+    asyncio.run(provider.register_client(client))
+    assert asyncio.run(provider.get_client(client.client_id)) == client
 
 
 def test_register_client_rejects_arbitrary_https_redirect():

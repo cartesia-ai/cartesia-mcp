@@ -1,0 +1,122 @@
+@import "tailwindcss";
+
+/* Set by `useHostTheme` from the host's theme, or the OS when the host has none. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/*
+  Cartesia Playground's colors. The names match Playground's own, so a component
+  can move between the two without renaming classes.
+*/
+:root {
+  --background: #fefefe;
+  --foreground: #1e1c1a;
+  --muted: #f2f0ec;
+  --muted-foreground: #525150;
+  --placeholder: #75746f;
+  --field: #f6f6f3;
+  --field-hover: #eeeeea;
+  --card: #fefefe;
+  --boundary: rgb(30 28 26 / 8%);
+  --control-border: rgb(30 28 26 / 14%);
+  --control-border-hover: rgb(30 28 26 / 22%);
+  --focus: #85847d;
+  --primary: #1d8239;
+  --primary-hover: #186f30;
+  --primary-foreground: #fefefe;
+  --play-idle: #dbf2c3;
+  --play-idle-hover: #cde4b5;
+  --play-idle-foreground: #1e1c1a;
+  --play-active: #309d4b;
+  --play-active-hover: #1d8239;
+  --play-active-foreground: #fefefe;
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-text: #991b1b;
+  --success: #186f30;
+  --warning: #c24b12;
+  --user-bubble: #def3e0;
+}
+[data-theme="dark"] {
+  --background: #171715;
+  --foreground: #cac9c3;
+  --muted: #22221f;
+  --muted-foreground: #a3a19a;
+  --placeholder: #96978e;
+  --field: #20211f;
+  --field-hover: #282925;
+  --card: #1c1c1a;
+  --boundary: rgb(255 255 255 / 8%);
+  --control-border: rgb(255 255 255 / 14%);
+  --control-border-hover: rgb(255 255 255 / 22%);
+  --focus: #a3a19a;
+  --play-idle: #1d3523;
+  --play-idle-hover: #27462f;
+  --play-idle-foreground: #c5deb9;
+  --destructive: oklch(0.704 0.191 22.216);
+  --destructive-text: #ff9a9b;
+  --success: #68b875;
+  --warning: #fc7a37;
+  --user-bubble: #073212;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-placeholder: var(--placeholder);
+  --color-field: var(--field);
+  --color-field-hover: var(--field-hover);
+  --color-card: var(--card);
+  --color-boundary: var(--boundary);
+  --color-control-border: var(--control-border);
+  --color-control-border-hover: var(--control-border-hover);
+  --color-focus: var(--focus);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-play-idle: var(--play-idle);
+  --color-play-idle-hover: var(--play-idle-hover);
+  --color-play-idle-foreground: var(--play-idle-foreground);
+  --color-play-active: var(--play-active);
+  --color-play-active-hover: var(--play-active-hover);
+  --color-play-active-foreground: var(--play-active-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-text: var(--destructive-text);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-user-bubble: var(--user-bubble);
+}
+
+@layer base {
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    /* Hosts that share a font set --font-sans. */
+    font-family: var(--font-sans, ui-sans-serif, system-ui, sans-serif);
+    font-size: 14px;
+    line-height: 20px;
+  }
+  button:not(:disabled),
+  select:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  /* Tailwind's `hidden` utility and display classes would otherwise beat the attribute. */
+  [hidden] {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

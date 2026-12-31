@@ -34,17 +34,34 @@ fix: skip blank admin env in smoke test
 
 If commits on `main` are not conventional, release-please will not create a release PR. You can still cut a release manually with a `release: x.y.z` PR that updates `pyproject.toml`, `cartesia_mcp/__init__.py`, `.release-please-manifest.json`, and `CHANGELOG.md`.
 
-## Inline MCP Apps (`text_to_speech` player, `get_voice` preview)
+## Bundled skills
 
-Both apps live in `ui/` (plain JS, bundled with Vite) and each ships as one self-contained file: `cartesia_mcp/static/tts-player.html` and `cartesia_mcp/static/voice-preview.html`. They are standalone components that other Cartesia UIs do not share code with, so they may drift from them.
+`list_skills` and `get_skill` serve the skills from [cartesia-ai/skills](https://github.com/cartesia-ai/skills), pinned by `SKILLS_REF` in `scripts/fetch_skills.py`. Every hour, the `Bump Skills` workflow opens a PR that moves the pin to the latest skills on `main`, and merges it if the tests pass. Run the workflow by hand to ship a skill sooner.
 
-After editing anything in `ui/`:
+When a skill depends on a tool change, merge and deploy the tool change here first, then merge the skill. The tests fail if a skill names a tool this server doesn't have. If the name isn't meant to be a tool on this server, add it to `NOT_TOOLS` in `tests/test_skills.py`.
+
+## Inline UI (MCP Apps)
+
+`ui/` holds the inline cards for `text_to_speech`, `get_voice` and `preview_agent`. They use React, TypeScript and Tailwind. Vite bundles each one into a single self-contained file in `cartesia_mcp/static/`, because chat apps block scripts and styles from other files.
+
+- `ui/src/<card>/` is one card. `ui/src/shared/` is the theme, buttons, audio and chat app connection they share.
+- `cartesia_mcp/cards.py` serves them. Each card's own Python file sets which sites and permissions it may use. Keep both to the minimum.
+- Put data only the card needs, such as audio, in the tool result's `_meta`. The model doesn't see it.
+
+To work on a card, open it in a stand-in chat app with sample data:
 
 ```bash
 cd ui
 npm ci
-npm test
-npm run build   # rewrites both HTML files in cartesia_mcp/static/
+npm run dev
 ```
 
-Commit the rebuilt HTML with your change. The `tts player ui` CI job fails if it is stale.
+Before you commit:
+
+```bash
+npm run typecheck
+npm test
+npm run build   # rewrites the HTML in cartesia_mcp/static/
+```
+
+Commit the rebuilt HTML with your change. The `ui` CI job fails if it is stale. A running server picks up rebuilt cards without a restart, but chat apps may keep showing the old one until you reconnect.

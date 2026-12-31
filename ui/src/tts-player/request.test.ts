@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { canBuildCurl, curlSnippet } from "./request.js";
+import { canBuildCurl, curlSnippet } from "./request.ts";
 
 const payload = {
   file_id: "file_6XrMuLfiWNd4gDus9BbpQy",

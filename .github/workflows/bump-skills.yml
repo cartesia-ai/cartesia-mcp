@@ -1,0 +1,67 @@
+# Keeps SKILLS_REF in scripts/fetch_skills.py at the latest cartesia-ai/skills commit that changed skills/.
+# Opens one rolling PR, runs Test on it, and merges it if Test passes.
+name: Bump Skills
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  checks: read
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: bump-skills
+
+jobs:
+  bump:
+    if: github.repository == 'cartesia-ai/cartesia-mcp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+
+      - name: Update SKILLS_REF
+        id: ref
+        run: |
+          old="$(sed -n 's/^SKILLS_REF = "\(.*\)"$/\1/p' scripts/fetch_skills.py)"
+          new="$(gh api 'repos/cartesia-ai/skills/commits?sha=main&path=skills&per_page=1' --jq '.[0].sha')"
+          sed -i "s/^SKILLS_REF = .*/SKILLS_REF = \"$new\"/" scripts/fetch_skills.py
+          echo "old=$old" >> "$GITHUB_OUTPUT"
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+
+      - name: Create or update pull request
+        id: pr
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        with:
+          branch: auto/bump-skills
+          delete-branch: true
+          add-paths: scripts/fetch_skills.py
+          author: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>
+          commit-message: "fix: update bundled skills"
+          title: "fix: update bundled skills"
+          body: |
+            Updates the bundled skills to the latest [cartesia-ai/skills](https://github.com/cartesia-ai/skills) commit: https://github.com/cartesia-ai/skills/compare/${{ steps.ref.outputs.old }}...${{ steps.ref.outputs.new }}
+
+            Opened by the `Bump Skills` workflow, which merges it if `Test` passes.
+
+      # Test on a PR opened with GITHUB_TOKEN waits for approval, and its merges don't trigger Release Please.
+      # Dispatching a workflow has neither limit.
+      - name: Test and merge
+        if: contains(fromJSON('["created", "updated"]'), steps.pr.outputs.pull-request-operation)
+        env:
+          BRANCH: ${{ steps.pr.outputs.pull-request-branch }}
+          HEAD_SHA: ${{ steps.pr.outputs.pull-request-head-sha }}
+          PR: ${{ steps.pr.outputs.pull-request-number }}
+        run: |
+          run_url="$(gh workflow run test.yml --ref "$BRANCH")"
+          gh run watch "${run_url##*/}" --exit-status --interval 15
+          gh pr merge "$PR" --squash --match-head-commit "$HEAD_SHA"
+          gh workflow run release-please.yml --ref main

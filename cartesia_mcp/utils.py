@@ -33,6 +33,8 @@ DEFAULT_OUTPUT_FILE_TTL_SECONDS = 3600
 DEFAULT_OUTPUT_CLEANUP_INTERVAL_SECONDS = 300
 # Warn well under Render Standard's ~18GB ephemeral limit.
 DEFAULT_OUTPUT_DIRECTORY_WARN_BYTES = 2 * 1024 * 1024 * 1024
+# Largest cloud file hosted MCP copies to its own disk for a tool input.
+DEFAULT_MAX_CLOUD_FILE_BYTES = 500 * 1024 * 1024
 
 _cleanup_stop = threading.Event()
 _cleanup_thread: threading.Thread | None = None
@@ -76,6 +78,21 @@ def output_directory_warn_bytes() -> int:
     if raw is None or not raw.strip():
         return DEFAULT_OUTPUT_DIRECTORY_WARN_BYTES
     return max(int(raw), 0)
+
+
+def max_cloud_file_bytes() -> int:
+    raw = os.getenv("MAX_CLOUD_FILE_BYTES")
+    if raw is None or not raw.strip():
+        return DEFAULT_MAX_CLOUD_FILE_BYTES
+    return max(int(raw), 1)
+
+
+def cloud_file_too_large_error(max_bytes: int) -> ToolError:
+    return ToolError(
+        f"This file is larger than the {max_bytes / (1024 * 1024):g} MB limit for "
+        "audio inputs on this MCP server. Use a shorter or compressed version of "
+        "the audio, or call the Cartesia API directly."
+    )
 
 
 def measure_output_directory(directory: str) -> tuple[int, int]:
@@ -305,8 +322,10 @@ def save_downloaded_file(
     *,
     file_id: str,
     filename: str,
-    content: bytes,
+    chunks: typing.Iterable[bytes],
+    max_bytes: int | None = None,
 ) -> Path:
+    """Write ``chunks`` to a new file. A failed or oversized download leaves no file."""
     dir_path = Path(output_directory)
     dir_path.mkdir(parents=True, exist_ok=True)
 
@@ -323,8 +342,17 @@ def save_downloaded_file(
     suffix = Path(safe_name).suffix
     output_path = dir_path / f"download_{stem}_{uuid.uuid4().hex[:8]}{suffix}"
 
-    with output_path.open("wb") as f:
-        f.write(content)
+    written = 0
+    try:
+        with output_path.open("wb") as f:
+            for chunk in chunks:
+                written += len(chunk)
+                if max_bytes is not None and written > max_bytes:
+                    raise cloud_file_too_large_error(max_bytes)
+                f.write(chunk)
+    except BaseException:
+        output_path.unlink(missing_ok=True)
+        raise
 
     return output_path
 

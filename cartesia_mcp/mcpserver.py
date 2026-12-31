@@ -14,6 +14,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import Icon, ToolAnnotations
 from mcp.types import Tool as MCPTool
 
+from cartesia_mcp.credentials import get_mcp_oauth_bearer
 from cartesia_mcp.mcp_session_guard import report_upstream_error
 from cartesia_mcp.offload_sync import offload_sync_callable
 from cartesia_mcp.tool_visibility import is_tool_visible
@@ -27,19 +28,29 @@ _FIXED_STATUS_MESSAGES = {
     429: "Rate limited by the Cartesia API. Wait, then retry.",
 }
 
+_HOSTED_401_MESSAGE = (
+    "A Cartesia API key for this MCP session is invalid or revoked. Do not retry; "
+    "ask the user to reconnect Cartesia MCP from their client."
+)
+
 _SERVER_ERROR_MESSAGE = "Cartesia API error, not caused by your input. Retry once."
 
 _CONNECTION_ERROR_MESSAGE = "Could not reach the Cartesia API. If this tool creates or changes something, it may have succeeded: check before retrying."
 
 
-def _api_status_error_message(exc: APIStatusError) -> str:
+def _api_status_error_message(
+    exc: APIStatusError, *, hosted_oauth_session: bool = False
+) -> str:
     """Only the status and named API body fields go out, never the request or headers."""
     body = exc.body if isinstance(exc.body, dict) else {}
     status = exc.status_code
     if status in _FIXED_STATUS_MESSAGES or status >= 500:
+        message = _FIXED_STATUS_MESSAGES.get(status, _SERVER_ERROR_MESSAGE)
+        if status == 401 and hosted_oauth_session:
+            message = _HOSTED_401_MESSAGE
         error = {
             "status": status,
-            "message": _FIXED_STATUS_MESSAGES.get(status, _SERVER_ERROR_MESSAGE),
+            "message": message,
         }
         api_fields = ("request_id",)
     else:
@@ -66,7 +77,16 @@ def _api_errors_as_tool_errors(
                 exc.status_code,
                 error_code=error_code if isinstance(error_code, str) else None,
             )
-            raise ToolError(_api_status_error_message(exc)) from exc
+            # Reconnect validates the remembered standard key. A tool's 401 may
+            # come from an admin key or an older session, so never mutate the cache here.
+            hosted_oauth_session = (
+                exc.status_code == 401 and get_mcp_oauth_bearer() is not None
+            )
+            raise ToolError(
+                _api_status_error_message(
+                    exc, hosted_oauth_session=hosted_oauth_session
+                )
+            ) from exc
         except APIConnectionError as exc:
             report_upstream_error(name, None)
             raise ToolError(_CONNECTION_ERROR_MESSAGE) from exc

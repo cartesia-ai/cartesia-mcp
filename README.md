@@ -65,6 +65,7 @@ Ask your agent things like:
 - List all available Cartesia voices
 - Convert text to audio with a chosen voice (speed, volume, emotion)
 - Transcribe an audio file to text
+- Clone my voice from a recording on my computer
 - Create a pronunciation dictionary and use it in TTS
 - Check credit usage for your account
 - Localize an existing voice into another language
@@ -81,11 +82,12 @@ Keep this table in sync with `@mcp.tool` registrations in `cartesia_mcp/server.p
 
 | Tool | Description |
 |------|-------------|
-| `text_to_speech` | Convert text to audio; optional `output_path` (local server), speed, volume, emotion, pronunciation dict, and `word_timestamps` (per-word `start`/`end`; needs `wav` or `raw` with `pcm_s16le`; with `save=false`, MCP Apps clients get the audio inline, which is how the `get_voice` card plays without an upload). Default `save=true` returns `file_id` and a 24h `download_url`. |
-| `speech_to_text` | Transcribe audio from `file_id` or a server `file_path` (`mode=batch` default, or `mode=stream`) |
+| `text_to_speech` | Convert text to audio; optional `output_path` (local server), speed, volume, emotion, pronunciation dict, and `word_timestamps` (per-word `start`/`end`; needs `wav` or `raw` with `pcm_s16le`). Default `save=true` returns `file_id` and a 24h `download_url`. |
+| `create_file_upload` | Hosted only: get a one-file upload command, so `clone_voice`, `speech_to_text` or `create_knowledge_documents` can use a file from your computer |
+| `speech_to_text` | Transcribe audio from `upload_id`, `file_id` or a server `file_path` (`mode=batch` default, or `mode=stream`) |
 | `list_voices` | List available voices (filter by language, search, gender, etc.) |
 | `get_voice` | Fetch metadata for a voice by ID. MCP Apps clients also show an inline card that speaks a sample line or your own text through `text_to_speech`, highlighting each word. The card generates its sample line (one short generation, about a second) when it opens, so Play starts at once. |
-| `clone_voice` | Clone a voice from `file_id` or a server `file_path` |
+| `clone_voice` | Clone a voice from `upload_id`, `file_id` or a server `file_path` |
 | `update_voice` | Update a cloned voice's name or description |
 | `delete_voice` | Delete a cloned voice |
 | `localize_voice` | Adapt a voice to another language or dialect |
@@ -97,6 +99,7 @@ Keep this table in sync with `@mcp.tool` registrations in `cartesia_mcp/server.p
 | `get_skill` | Read a skill's `SKILL.md` or one of its other files |
 | `list_agents` | List Managed Agents (search by name) |
 | `get_agent` | Get an agent's current config and a Playground link to try it |
+| `preview_agent` | Open an in-chat browser call preview for a Managed Agent with optional unpublished edits |
 | `create_agent` | Create a Managed Agent from instructions, model, voice, and system tools; returns a Playground link |
 | `update_agent` | Change an agent's name, description, or config (config changes publish a new version) |
 | `delete_agent` | Permanently delete a Managed Agent |
@@ -110,7 +113,6 @@ Keep this table in sync with `@mcp.tool` registrations in `cartesia_mcp/server.p
 | `list_agent_models` | List Managed Agents LLM ids. Not Sonic or Ink ids from `list_models` |
 | `list_agent_calls` | List a Managed Agent's calls with status, end reason, error, and config version |
 | `get_agent_call` | Debug one call: outcome, variables, and turns with timing and tool calls (`detail=full` for raw JSON) |
-| `get_agent_call_logs` | Runtime log lines for one call (read only; check first when a call fails) |
 | `list_agent_versions` | List a Managed Agent's config versions |
 | `get_agent_version` | Get the config a version (or a call's `agent_version_id`) ran with |
 | `get_agent_traffic_allocation` | Get how an agent's new calls are split across its versions |
@@ -143,7 +145,7 @@ Keep this table in sync with `@mcp.tool` registrations in `cartesia_mcp/server.p
 | `delete_knowledge_folder` | Delete a folder (`force` also deletes its contents) |
 | `list_knowledge_documents` | List documents with status and size, without their text |
 | `get_knowledge_document` | Get one document's text and processing status |
-| `create_knowledge_documents` | Upload up to 100 documents from text, a `file_id`, or a local `file_path` |
+| `create_knowledge_documents` | Upload up to 100 documents from text, an `upload_id`, a `file_id`, or a local `file_path` |
 | `attach_knowledge_folder` | Let an agent search one more folder and keep the folders already attached |
 | `detach_knowledge_folder` | Stop an agent searching one folder, without deleting it |
 | `attach_knowledge_document` | Let an agent search one more document and keep the documents already attached |
@@ -255,14 +257,15 @@ On the **local** server, generated audio is written to the working directory by 
 }
 ```
 
-With the local server (`uvx` / stdio), `text_to_speech` also accepts `output_path` to write a specific file (for example an absolute path under your project). Relative paths resolve against the MCP process working directory (often not your project root), so prefer absolute paths. Hosted MCP (`mcp.cartesia.ai`) rejects `output_path` — use `file_id` / `download_url` there. Hosted `text_to_speech` with `save=true` (the default) does not keep a local `file_path`; temporary copies used for `download_file` / same-session inputs live under the system temp directory and are deleted after about an hour (`OUTPUT_FILE_TTL_SECONDS`). Hosted cleanup emits JSON logs (`mcp_output_cleanup` / `mcp_output_disk_warn`) and DogStatsD gauges (`mcp.output.bytes`, `mcp.output.files`); warn when the dir exceeds `OUTPUT_DIRECTORY_WARN_BYTES` (default 2GiB).
+With the local server (`uvx` / stdio), `text_to_speech` also accepts `output_path` to write a specific file (for example an absolute path under your project). Relative paths resolve against the MCP process working directory (often not your project root), so prefer absolute paths. Hosted MCP (`mcp.cartesia.ai`) rejects `output_path` — use `file_id` / `download_url` there. Hosted `text_to_speech` with `save=true` (the default) does not keep a local `file_path`; hosted `download_file` returns only `download_url`. When `speech_to_text` or `clone_voice` needs a `file_id` on hosted MCP, the server streams it to a temporary file, deletes it after the call, and rejects files over `MAX_CLOUD_FILE_BYTES` (default 500 MiB). Other temporary files live under the system temp directory and are deleted after about an hour (`OUTPUT_FILE_TTL_SECONDS`). Hosted cleanup emits JSON logs (`mcp_output_cleanup` / `mcp_output_disk_warn`) and DogStatsD gauges (`mcp.output.bytes`, `mcp.output.files`); warn when the dir exceeds `OUTPUT_DIRECTORY_WARN_BYTES` (default 2GiB).
 
-### Audio inputs (`file_id` or `file_path`)
+### Audio inputs (`upload_id`, `file_id` or `file_path`)
 
 `speech_to_text` and `clone_voice` take one of:
 
+- **`upload_id`** — audio on your computer, for hosted MCP (`mcp.cartesia.ai`). The agent calls `create_file_upload`, runs the `curl` command it returns, then passes the `upload_id`. The command sends the file straight to Cartesia storage with a token that expires after 6 hours and works only for that upload. Formats: flac, m4a, mp3, mpga, oga, ogg, wav, webm. Limits: 16.7 MB for `clone_voice` (use at least 5 seconds of audio), 100 MB for `speech_to_text`. The file stays in your Cartesia storage, so later calls can pass its `file_id`.
 - **`file_id`** — a Cartesia cloud file from `text_to_speech` (`save=true`) or `download_file`. Use this on hosted MCP (`mcp.cartesia.ai`). The server downloads the bytes. A path on the agent machine will not be found.
-- **`file_path`** — an absolute path on the machine running MCP that must exist. Use this with local `uvx`, or pass a `file_path` from `download_file` / `save=false` TTS in the same hosted session. On hosted MCP, only files the server wrote for the same API key are accepted; any other path (missing, client-local like `/Users/...`, written for another account, or elsewhere on the server) returns a validation error telling you to use `file_id`.
+- **`file_path`** — an absolute path on the machine running MCP that must exist. Use this with local `uvx`, or pass a `file_path` from `download_file` / `save=false` TTS in the same hosted session. On hosted MCP, only files the server wrote for the same API key are accepted; any other path (missing, client-local like `/Users/...`, written for another account, or elsewhere on the server) returns a validation error telling you to use `create_file_upload` or `file_id`.
 
 `download_url` is a 24-hour browser link. It is not an input to those tools.
 

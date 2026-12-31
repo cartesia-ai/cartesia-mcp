@@ -121,7 +121,7 @@ def test_create_knowledge_document_rejects_file_path_on_hosted(
     api: Api, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(agents, "_is_hosted", True)
-    with pytest.raises(ValueError, match="Hosted MCP"):
+    with pytest.raises(ValueError, match="create_file_upload"):
         agents.create_knowledge_documents([{"file_path": "/tmp/returns.pdf"}])
     assert api.requests == []
 
@@ -187,14 +187,17 @@ def test_create_knowledge_documents_checks_every_path_before_uploading(
     assert api.requests == []
 
 
+@pytest.mark.parametrize(
+    ("name", "limit_mb"), [("big.pdf", 20), ("big.docx", 20), ("big.html", 5), ("big.TXT", 1)]
+)
 def test_create_knowledge_document_refuses_oversized_file(
-    api: Api, tmp_path, monkeypatch: pytest.MonkeyPatch
+    api: Api, tmp_path, name: str, limit_mb: int
 ) -> None:
-    monkeypatch.setattr(agents, "KNOWLEDGE_FILE_MAX_BYTES", 4)
-    source = tmp_path / "big.txt"
-    source.write_text("12345")
+    source = tmp_path / name
+    with source.open("wb") as file:
+        file.truncate(limit_mb * 1_000_000 + 1)
 
-    with pytest.raises(ValueError, match="20 MB"):
+    with pytest.raises(ValueError, match=f"larger than {limit_mb} MB"):
         agents.create_knowledge_documents([{"file_path": str(source)}])
     assert api.requests == []
 
@@ -289,6 +292,20 @@ def test_delete_event_webhook_uses_v1_route(api: Api) -> None:
     api.on("DELETE", "/v1/agents/webhooks/agent_webhook_1", None)
 
     assert agents.delete_event_webhook("agent_webhook_1") == {"success": True}
+
+
+def test_create_agent_calls_description_says_overrides_skip_pre_call_webhook() -> None:
+    tools = {tool.name: tool for tool in asyncio.run(server.mcp.list_tools())}
+    description = tools["create_agent_calls"].description or ""
+    assert "skips the pre-call webhook" in description
+    assert "dynamic_variables" in description
+
+
+def test_webhook_change_descriptions_warn_about_pending_retries() -> None:
+    tools = {tool.name: tool for tool in asyncio.run(server.mcp.list_tools())}
+    for name in ("update_event_webhook", "delete_event_webhook"):
+        assert "pending retries" in (tools[name].description or "")
+    assert "Keep the old webhook enabled" in (tools["update_event_webhook"].description or "")
 
 
 # Evaluation metrics
@@ -473,6 +490,63 @@ def test_create_agent_calls_sends_destinations_and_variables(api: Api) -> None:
         "ringing_timeout_seconds": 30,
     }
     assert result["calls"][0]["agent_call_id"] == "ac_9"
+
+
+def test_create_agent_calls_sends_config_overrides(api: Api) -> None:
+    api.on(
+        "POST",
+        "/agents/calls",
+        {"calls": [{"number": "+14155550100", "agent_call_id": "ac_9"}]},
+    )
+    overrides = {
+        "initial_message": "Hola",
+        "language": {"primary": "es"},
+        "audio": {"output": {"voice_id": "voice_1"}},
+    }
+
+    agents.create_agent_calls(
+        "agent_1",
+        "pn_1",
+        [{"to_number": "+14155550100", "config_overrides": overrides}],
+    )
+
+    assert _body(api)["outbound_calls"] == [
+        {"to_number": "+14155550100", "config_overrides": overrides}
+    ]
+
+
+def test_single_and_batch_calls_offer_config_overrides() -> None:
+    tools = {tool.name: tool for tool in asyncio.run(server.mcp.list_tools())}
+
+    def item_fields(tool: str, param: str) -> set[str]:
+        schema = tools[tool].input_schema
+        item = schema["properties"][param]["items"]
+        if "$ref" in item:
+            item = schema["$defs"][item["$ref"].rsplit("/", 1)[-1]]
+        return set(item["properties"])
+
+    assert "config_overrides" in item_fields("create_agent_calls", "outbound_calls")
+    assert "config_overrides" in item_fields("create_call_batch", "recipients")
+
+
+def test_create_call_batch_sends_config_overrides(api: Api) -> None:
+    api.on("POST", "/agents/calls/batches", BATCH)
+    overrides = {"initial_message": "Hola", "language": {"primary": "es"}}
+
+    agents.create_call_batch(
+        "agent_1",
+        "pn_1",
+        "Outreach",
+        [
+            {"to_number": "+14155550100"},
+            {"to_number": "+14155550101", "config_overrides": overrides},
+        ],
+    )
+
+    assert _body(api)["recipients"] == [
+        {"to_number": "+14155550100"},
+        {"to_number": "+14155550101", "config_overrides": overrides},
+    ]
 
 
 def test_cancel_and_delete_agent_call(api: Api) -> None:

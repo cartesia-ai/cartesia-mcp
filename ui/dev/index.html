@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Cards</title>
+    <style>
+      :root { color-scheme: light dark; font: 14px system-ui; }
+      body { max-width: 720px; margin: 24px auto; padding: 0 16px; }
+      form { display: flex; gap: 16px; margin-bottom: 16px; }
+      iframe { width: 100%; border: 1px solid #8884; border-radius: 12px; }
+    </style>
+  </head>
+  <body>
+    <form id="options">
+      <label>Card <select name="card"></select></label>
+      <label>Theme <select name="theme"><option>light</option><option>dark</option></select></label>
+      <label>Result <select name="result"><option>success</option><option>error</option><option>cancelled</option><option>pending</option></select></label>
+      <label>Width <input name="width" type="number" value="640" min="240" max="720" step="20" /></label>
+    </form>
+    <main id="card"></main>
+    <script type="module" src="./host.ts"></script>
+  </body>
+</html>

@@ -1,5 +1,101 @@
 # Changelog
 
+## [1.29.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.28.0...cartesia-mcp-v1.29.0) (2026-12-31)
+
+
+### Features
+
+* upload local audio and documents to hosted MCP ([#298](https://github.com/cartesia-ai/cartesia-mcp/issues/298)) ([8d6276b](https://github.com/cartesia-ai/cartesia-mcp/commit/8d6276badffae32e87fbc835bf092f7cbebe7e84))
+
+
+### Bug Fixes
+
+* allowlist Kylon hosted MCP OAuth callbacks ([#294](https://github.com/cartesia-ai/cartesia-mcp/issues/294)) ([9b0365f](https://github.com/cartesia-ai/cartesia-mcp/commit/9b0365f0c07d5541611929b6ab30ce216d2db2eb))
+
+## [1.28.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.27.4...cartesia-mcp-v1.28.0) (2026-12-29)
+
+
+### Features
+
+* bump cartesia SDK to 5.9.0 for batch config overrides ([#289](https://github.com/cartesia-ai/cartesia-mcp/issues/289)) ([4fbbf24](https://github.com/cartesia-ai/cartesia-mcp/commit/4fbbf2424fa48e4c3a8667f9d9c94cbe64dfd662))
+
+
+### Bug Fixes
+
+* remove get_agent_call_logs ([#295](https://github.com/cartesia-ai/cartesia-mcp/issues/295)) ([377f608](https://github.com/cartesia-ai/cartesia-mcp/commit/377f608057f7ddaaa91ea30594db8865352899e9))
+* update bundled skills ([#297](https://github.com/cartesia-ai/cartesia-mcp/issues/297)) ([a58f01b](https://github.com/cartesia-ai/cartesia-mcp/commit/a58f01be1860776ab509568222a4a76bd888fe77))
+
+## [1.27.4](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.27.3...cartesia-mcp-v1.27.4) (2026-12-29)
+
+
+### Bug Fixes
+
+* stop sending fields the API rejects in localize_voice ([#291](https://github.com/cartesia-ai/cartesia-mcp/issues/291)) ([41013ff](https://github.com/cartesia-ai/cartesia-mcp/commit/41013ffcf9c6f89291d5f3e282f2ebef45f9ee5f))
+
+## [1.27.3](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.27.2...cartesia-mcp-v1.27.3) (2026-12-29)
+
+
+### Bug Fixes
+
+* explain why a download link is missing ([#277](https://github.com/cartesia-ai/cartesia-mcp/issues/277)) ([e1458e5](https://github.com/cartesia-ai/cartesia-mcp/commit/e1458e50e647a623a2553568c232ee3ca56ad8b4))
+* stop loading whole cloud files into memory ([#288](https://github.com/cartesia-ai/cartesia-mcp/issues/288)) ([0bacb34](https://github.com/cartesia-ai/cartesia-mcp/commit/0bacb34f3354f6794d82cb21c76a8c751661bb4d))
+
+## [1.27.2](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.27.1...cartesia-mcp-v1.27.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* ask for the microphone when a preview call starts ([#285](https://github.com/cartesia-ai/cartesia-mcp/issues/285)) ([2346838](https://github.com/cartesia-ai/cartesia-mcp/commit/2346838449faed65d8b97ee960cfa78179fc0e9a))
+
+## [1.27.1](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.27.0...cartesia-mcp-v1.27.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* set the preview card address claude needs for the microphone ([#282](https://github.com/cartesia-ai/cartesia-mcp/issues/282)) ([6284c02](https://github.com/cartesia-ai/cartesia-mcp/commit/6284c025d859cb6e7830ecc9b703cb7427fd80c6))
+
+## [1.27.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.26.1...cartesia-mcp-v1.27.0) (2026-12-26)
+
+
+### Features
+
+* preview agent draft changes with a call in chat ([#268](https://github.com/cartesia-ai/cartesia-mcp/issues/268)) ([487f3f7](https://github.com/cartesia-ai/cartesia-mcp/commit/487f3f790a080b6d02f3554bf9448ad2af665c78))
+
+## [1.26.1](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.26.0...cartesia-mcp-v1.26.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* keep send_feedback and reconnect working after an API key is revoked ([#275](https://github.com/cartesia-ai/cartesia-mcp/issues/275)) ([319f529](https://github.com/cartesia-ai/cartesia-mcp/commit/319f529f0889832c93b8e0610ab648826e71ac38))
+
+## [1.26.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.25.0...cartesia-mcp-v1.26.0) (2026-12-23)
+
+
+### Features
+
+* allow Grok, Muse, Manus, LobeHub and OpenBot OAuth callbacks ([#270](https://github.com/cartesia-ai/cartesia-mcp/issues/270)) ([d7feea9](https://github.com/cartesia-ai/cartesia-mcp/commit/d7feea987e68bb175f9c3c117a671794811a1b93))
+
+## [1.25.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.24.0...cartesia-mcp-v1.25.0) (2026-12-23)
+
+
+### Features
+
+* bump cartesia SDK to 5.8.0 for per-call config overrides ([#261](https://github.com/cartesia-ai/cartesia-mcp/issues/261)) ([4f4046c](https://github.com/cartesia-ai/cartesia-mcp/commit/4f4046c1469c58804965c50beeb1263915d97c5f))
+
+## [1.24.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.23.0...cartesia-mcp-v1.24.0) (2026-12-22)
+
+
+### Features
+
+* allow Elaichi hosted MCP OAuth callback ([#267](https://github.com/cartesia-ai/cartesia-mcp/issues/267)) ([c100e95](https://github.com/cartesia-ai/cartesia-mcp/commit/c100e9502ede039e4f156236fa151b67dc3eab3c))
+
+## [1.23.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.22.0...cartesia-mcp-v1.23.0) (2026-12-21)
+
+
+### Features
+
+* allow Lightsage hosted MCP OAuth callback ([#264](https://github.com/cartesia-ai/cartesia-mcp/issues/264)) ([cc19b92](https://github.com/cartesia-ai/cartesia-mcp/commit/cc19b92affffa063d2aaa1c9f4d4c47c5e96604d))
+
 ## [1.22.0](https://github.com/cartesia-ai/cartesia-mcp/compare/cartesia-mcp-v1.21.0...cartesia-mcp-v1.22.0) (2026-12-21)
 
 
